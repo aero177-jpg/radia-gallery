@@ -7,7 +7,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "echo \"Error: no test specified\" && exit 1",
-    "test:regress": "playwright test --config tests/regress/playwright.config.mjs"
+    "test:regress": "playwright test --config tests/regress/playwright.config.mjs",
+    "test:sync": "playwright test --config tests/sync/playwright.config.mjs"
   },
   "keywords": [],
   "author": "",

@@ -183,6 +183,14 @@ export const SOURCE_TIERS = {
     requirements: ['API URL and API key'],
     icon: 'cloud-gpu',
   },
+  'google-drive': {
+    tier: 5,
+    label: 'Google Drive sync',
+    description: 'Sign in to restore your keys and collections on this device',
+    benefits: ['One sign-in after a reinstall', 'Private to this app in your own Drive'],
+    requirements: ['A Google account'],
+    icon: 'cloud',
+  },
   'import-collections': {
     tier: 5,
     label: 'Import configs',

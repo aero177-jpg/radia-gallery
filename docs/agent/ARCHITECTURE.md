@@ -82,6 +82,7 @@ No arbiter. Convention only: module handles, `cancelX()` calls, and `controls.en
 - IndexedDB: `radia-gallery-sources`, `radia-gallery-storage`, `radia-gallery-asset-cache`.
 - localStorage: UI prefs, R2/Supabase/Cloud GPU settings, vault metadata.
 - Collections are manifest-first on Supabase/R2. `/<slug>` routes only match sources already registered in that browser.
+- Google Drive sync (`src/sync/`, optional, web build only so far): one JSON file in Drive's hidden `appDataFolder` holds the R2, Supabase and Cloud GPU settings plus cloud collections. `mergeSync.js` does a three-way merge against fingerprints of the last sync. Synced keys are not vault-encrypted. Clearing local data disconnects sync first, so it never empties the Drive copy. A native build must supply its own sign-in through `setTokenProvider`.
 - Vault: PBKDF2 with AES-GCM, optional. Without it R2 secrets are plaintext in source config.
 - Cloud GPU: `https://<username>--ml-sharp-optimized-api.modal.run/<route>`, with `X-API-KEY`. `accessString` sends storage credentials to the GPU endpoint.
 

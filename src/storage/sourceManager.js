@@ -6,6 +6,7 @@
  */
 
 import { createSourceId } from './types.js';
+import { notifySyncDataChanged } from '../sync/syncEvents.js';
 
 /** Database name for storage sources */
 const DB_NAME = 'radia-gallery-sources';
@@ -104,7 +105,10 @@ export const saveSource = async (sourceConfig) => {
       };
       
       const request = store.put(config);
-      request.onsuccess = () => resolve(true);
+      request.onsuccess = () => {
+        notifySyncDataChanged('sources');
+        resolve(true);
+      };
       request.onerror = () => reject(new Error('Failed to save source'));
     });
   } catch (error) {
@@ -261,6 +265,7 @@ export const deleteSource = async (sourceId) => {
     // Remove from active sources
     activeSources.delete(sourceId);
     notifyListeners('removed', sourceId);
+    notifySyncDataChanged('sources');
     
     return true;
   } catch (error) {
@@ -411,6 +416,7 @@ export const setDefaultSource = async (sourceId) => {
           });
 
           if (changed) {
+            notifySyncDataChanged('sources');
             if (sourceId) {
               notifyListeners('updated', sourceId);
             }

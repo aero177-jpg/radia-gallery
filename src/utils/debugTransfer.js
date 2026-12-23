@@ -42,6 +42,7 @@ import {
   clearAllFileSettings,
   clearAllPreviewBlobs,
 } from '../fileStorage.js';
+import { resetDriveSyncState } from '../sync/driveSyncState.js';
 
 const EXPORT_SCHEMA_VERSION = 1;
 const EMBED_SCHEMA_VERSION = 1;
@@ -892,6 +893,14 @@ export const clearSelectedLocalData = async (options = {}) => {
     assetCacheManifestsCleared: 0,
     warnings: [],
   };
+
+  // Clearing this device must not clear the Drive copy, so stop syncing first.
+  if (
+    options.clearUrlCollections || options.clearSupabaseCollections || options.clearR2Collections
+    || options.clearCloudGpuSettings || options.clearSupabaseSettings || options.clearR2Settings
+  ) {
+    resetDriveSyncState();
+  }
 
   if (options.clearUrlCollections) {
     summary.sourcesCleared += await clearSourcesByType('public-url');

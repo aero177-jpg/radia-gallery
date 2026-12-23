@@ -15,6 +15,8 @@ import UrlCollectionForm from './connectStorage/UrlCollectionForm.jsx';
 import SupabaseForm from './connectStorage/SupabaseForm.jsx';
 import R2Form from './connectStorage/R2Form.jsx';
 import ImportZipForm from './ImportZipForm.jsx';
+import DriveSyncForm, { getDriveSyncSummary, useDriveSyncState } from './DriveSyncForm.jsx';
+import { isDriveSyncAvailable } from '../sync/driveSync.js';
 
 const isMobileUserAgent = () => {
   if (typeof navigator === 'undefined') return false;
@@ -26,6 +28,7 @@ function ConnectStorageDialog({ isOpen, onClose, onConnect, editSource, onEditCo
   const [selectedTier, setSelectedTier] = useState(editSource?.type || initialTier || null);
   const localSupported = isFileSystemAccessSupported() && !isMobileUserAgent();
   const appStorageSupported = typeof indexedDB !== 'undefined';
+  const driveSyncState = useDriveSyncState();
 
   useEffect(() => {
     if (editSource) {
@@ -115,6 +118,23 @@ function ConnectStorageDialog({ isOpen, onClose, onConnect, editSource, onEditCo
               />
             </div>
 
+            {isDriveSyncAvailable() && (
+              <>
+                <div class="form-divider" style={{ marginTop: '20px' }}>
+                  <span>Sync this app</span>
+                </div>
+
+                <div class="storage-tiers">
+                  <TierCard
+                    type="google-drive"
+                    selected={false}
+                    onSelect={setSelectedTier}
+                    description={getDriveSyncSummary(driveSyncState)}
+                  />
+                </div>
+              </>
+            )}
+
             <div class="form-divider" style={{ marginTop: '20px' }}>
               <span>Import collections</span>
             </div>
@@ -144,6 +164,8 @@ function ConnectStorageDialog({ isOpen, onClose, onConnect, editSource, onEditCo
             onSaveEdit={onEditComplete || onConnect}
           />      ) : selectedTier === 'cloud-gpu' ? (
         <CloudGpuForm onBack={handleBack} />
+      ) : selectedTier === 'google-drive' ? (
+        <DriveSyncForm onBack={handleBack} onClose={handleClose} />
       ) : selectedTier === 'import-collections' ? (
         <ImportZipForm onBack={handleBack} onClose={handleClose} />
         ) : null}

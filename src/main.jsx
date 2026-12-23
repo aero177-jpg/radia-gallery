@@ -9,6 +9,7 @@ import './style.css';
 
 // Initialize storage sources from IndexedDB on startup
 import { initializeSources } from './storage/index.js';
+import { initDriveSync } from './sync/driveSync.js';
 
 // Initialize storage sources first, then render the app
 const startApp = async () => {
@@ -20,6 +21,8 @@ const startApp = async () => {
   } catch (err) {
     console.warn('[Storage] Failed to restore sources:', err);
   }
+
+  initDriveSync();
 
   // Render the Preact app after sources are loaded
   render(<App />, document.getElementById('app'));

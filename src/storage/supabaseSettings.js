@@ -1,3 +1,5 @@
+import { notifySyncDataChanged } from '../sync/syncEvents.js';
+
 const STORAGE_KEY = 'supabase-settings';
 const MANIFEST_CACHE_PREFIX = 'supabase-manifest-cache:';
 const MANIFEST_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -20,6 +22,7 @@ export const loadSupabaseSettings = () => {
 export const saveSupabaseSettings = (settings) => {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    notifySyncDataChanged('credentials');
     return true;
   } catch {
     return false;

@@ -80,6 +80,16 @@ Retrieve the following from the [Supabase Dashboard](https://app.supabase.com/):
 * **Anon/Public Key**: Located under **Project Settings > API > Project API keys**. 
 * **Bucket Name**: The name of the bucket created in the **Storage** section. Ensure the bucket is set to "Public" if no custom authorization logic is implemented.
 
+### Google Drive sync (optional)
+Keeps your storage keys, Cloud GPU settings and cloud collections in a private app folder in your own Google Drive, so a new install only needs a Google sign-in. It appears under **Connect** when the build has a client ID:
+
+1. In the [Google Cloud Console](https://console.cloud.google.com/), create a project and enable the **Google Drive API**.
+2. Under **Google Auth Platform**, set up the app as **External**, add your own account as a test user, and add the `.../auth/drive.appdata` scope.
+3. Create an **OAuth client ID** of type **Web application**. Add each address the app is opened from to **Authorized JavaScript origins**, without a path (for example `https://user.github.io` and `http://localhost:5173`).
+4. Set `VITE_GOOGLE_CLIENT_ID` when building, or put it in `.env.local` (see `.env.example`). The client ID is not a secret.
+
+Synced keys are not encrypted with your vault password. They are protected by your Google account.
+
 ### Security Best Practices
 * **Token Scoping**: Restrict R2 API tokens to specific buckets to limit exposure.
 * **Key Restriction**: Use the Supabase `anon` key for client-side interactions. Never expose the `service_role` key in frontend configurations.

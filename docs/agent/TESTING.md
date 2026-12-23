@@ -10,6 +10,10 @@
 - Run-to-run noise is up to about 20% on forced-render fps. Only trust larger changes or repeated runs.
 - Reading the numbers: `p50Ms` and `fps` count every rAF, including ticks with no render, so they flatter the result. Use `p95Ms`, `maxMs`, `over100Ms`, and `over250Ms`. Counting actual rendered frames is a known harness improvement.
 
+## Drive sync tests
+
+`npm run test:sync` runs headless in Edge against a mocked Google sign-in and Drive. It does not cover the real Google popup.
+
 ## Run a demo
 
 1. `npx vite --port 5173 --strictPort`, then open http://localhost:5173/ in Chrome.
