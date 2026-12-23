@@ -56,6 +56,8 @@ function DebugSettings() {
   const setDebugRuntimeLodEnabled = useStore((state) => state.setDebugRuntimeLodEnabled);
   const loadingInfoEnabled = useStore((state) => state.loadingInfoEnabled);
   const setLoadingInfoEnabled = useStore((state) => state.setLoadingInfoEnabled);
+  const assetBufferSize = useStore((state) => state.assetBufferSize);
+  const setAssetBufferSize = useStore((state) => state.setAssetBufferSize);
   const debugSplatShLevel = useStore((state) => state.debugSplatShLevel);
   const setDebugSplatShLevel = useStore((state) => state.setDebugSplatShLevel);
   const debugLodSplatCount = useStore((state) => state.debugLodSplatCount);
@@ -510,6 +512,21 @@ function DebugSettings() {
             />
             <span class="switch-track" aria-hidden="true" />
           </label>
+        </div>
+
+        <div class="control-row">
+          <span class="control-label" title="Splat files kept downloaded before and after the one on screen">Preload buffer</span>
+          <div class="control-track">
+            <input
+              type="range"
+              min="1"
+              max="10"
+              step="1"
+              value={assetBufferSize}
+              onInput={(e) => setAssetBufferSize(e.target.value)}
+            />
+            <span class="control-value">±{assetBufferSize}</span>
+          </div>
         </div>
 
         <div class="control-row">

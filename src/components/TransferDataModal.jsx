@@ -70,7 +70,7 @@ function TransferTierCard({ type, icon, title, description, onSelect, disabled =
 function ExportPage({ onBack, onClose, addLog, exportMode = 'all-data', scopeContext = null }) {
   const isCurrentCollectionMode = exportMode === 'current-collection';
   const activeSourceType = scopeContext?.activeSourceType || null;
-  const hasConnectionOption = activeSourceType === 'r2-bucket' || activeSourceType === 'supabase-storage';
+  const hasConnectionOption = activeSourceType === 'r2-bucket';
 
   const buildExportFileName = useCallback(() => {
     const now = new Date();
@@ -109,8 +109,6 @@ function ExportPage({ onBack, onClose, addLog, exportMode = 'all-data', scopeCon
     return {
       includeUrlCollections: true,
       includeCloudGpuSettings: true,
-      includeSupabaseCollections: true,
-      includeSupabaseSettings: true,
       includeR2Collections: true,
       includeR2Settings: true,
       includeFilePreviews: true,
@@ -159,8 +157,6 @@ function ExportPage({ onBack, onClose, addLog, exportMode = 'all-data', scopeCon
           : [
               'includeUrlCollections',
               'includeCloudGpuSettings',
-              'includeSupabaseCollections',
-              'includeSupabaseSettings',
               'includeR2Collections',
               'includeR2Settings',
               'includeFilePreviews',
@@ -266,11 +262,8 @@ function ExportPage({ onBack, onClose, addLog, exportMode = 'all-data', scopeCon
           ? [
               {
                 key: 'includeConnectionData',
-                title: activeSourceType === 'r2-bucket' ? 'R2 connection data' : 'Supabase connection data',
-                subtitle:
-                  activeSourceType === 'r2-bucket'
-                    ? 'Saved R2 credentials and endpoint settings'
-                    : 'Saved Supabase URL/key and bucket settings',
+                title: 'R2 connection data',
+                subtitle: 'Saved R2 credentials and endpoint settings',
                 icon: faCog,
               },
             ]
@@ -300,18 +293,6 @@ function ExportPage({ onBack, onClose, addLog, exportMode = 'all-data', scopeCon
           title: 'Cloud GPU settings',
           subtitle: 'API endpoint and key configuration',
           icon: faCloud,
-        },
-        {
-          key: 'includeSupabaseCollections',
-          title: 'Supabase collections',
-          subtitle: 'Saved Supabase bucket connections',
-          icon: faServer,
-        },
-        {
-          key: 'includeSupabaseSettings',
-          title: 'Supabase settings',
-          subtitle: 'Per-file camera and display settings',
-          icon: faCog,
         },
         {
           key: 'includeR2Collections',

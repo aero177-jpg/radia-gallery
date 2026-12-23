@@ -10,7 +10,6 @@
 import { deleteSource, loadAllSources } from '../storage/sourceManager.js';
 import { loadR2Settings } from '../storage/r2Settings.js';
 import { loadCloudGpuSettings } from '../storage/cloudGpuSettings.js';
-import { loadSupabaseSettings } from '../storage/supabaseSettings.js';
 import { useStore } from '../store.js';
 import { importTransferManifest, validateTransferManifest } from '../utils/debugTransfer.js';
 import { SignInRequiredError, clearAccessToken, getAccessToken, isGoogleAuthConfigured, preloadGoogleAuth } from './googleAuth.js';
@@ -19,7 +18,7 @@ import { SETTINGS_KEYS, fingerprintData, hasLocalChanges, mergeData } from './me
 import { getDriveSyncState, resetDriveSyncState, updateDriveSyncState } from './driveSyncState.js';
 import { onSyncDataChanged } from './syncEvents.js';
 
-const SYNCED_SOURCE_TYPES = new Set(['public-url', 'supabase-storage', 'r2-bucket']);
+const SYNCED_SOURCE_TYPES = new Set(['public-url', 'r2-bucket']);
 const SOURCE_CHANGE_DELAY_MS = 1500;
 const SCHEMA_VERSION = 1;
 
@@ -48,7 +47,6 @@ const readLocalData = async () => {
       cloudGpu: isLocked(cloudGpu)
         ? null
         : omit(cloudGpu, ['apiKeyEncrypted', 'requiresPassword', 'isEncrypted', 'hasStoredApiKey']),
-      supabase: loadSupabaseSettings(),
       sources: sources.filter((source) => SYNCED_SOURCE_TYPES.has(source.type)).map(cleanSource),
     },
   };
@@ -63,20 +61,20 @@ const toManifest = (data) => ({
     sources: data.sources,
     r2Settings: data.r2,
     cloudGpuSettings: data.cloudGpu,
-    supabaseSettings: data.supabase,
   },
 });
 
 const fromManifest = (manifest) => {
-  if (!manifest) return { r2: null, cloudGpu: null, supabase: null, sources: [] };
+  if (!manifest) return { r2: null, cloudGpu: null, sources: [] };
   const check = validateTransferManifest(manifest);
   if (!check.valid) throw new Error(`The Drive copy cannot be used: ${check.error}`);
   const data = manifest.data || {};
   return {
     r2: data.r2Settings || null,
     cloudGpu: data.cloudGpuSettings || null,
-    supabase: data.supabaseSettings || null,
-    sources: Array.isArray(data.sources) ? data.sources : [],
+    sources: Array.isArray(data.sources)
+      ? data.sources.filter((source) => SYNCED_SOURCE_TYPES.has(source?.type))
+      : [],
   };
 };
 

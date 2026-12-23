@@ -168,23 +168,6 @@ export const CollectionIcon = ({ size = 16, className, ...props }) => (
   </svg>
 );
 
-export const SupabaseIcon = ({ size = 16, className, ...props }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="currentColor"
-    aria-hidden="true"
-    role="img"
-    xmlns="http://www.w3.org/2000/svg"
-    class={className}
-    {...props}
-  >
-    <title>Supabase</title>
-    <path d="M11.9 1.036c-0.015 -0.986 -1.26 -1.41 -1.874 -0.637L0.764 12.05C-0.33 13.427 0.65 15.455 2.409 15.455h9.579l0.113 7.51c0.014 0.985 1.259 1.408 1.873 0.636l9.262 -11.653c1.093 -1.375 0.113 -3.403 -1.645 -3.403h-9.642z" />
-  </svg>
-);
-
 export const CloudFlareIcon = ({ size = 16, className, ...props }) => (
   <svg
     width={size}

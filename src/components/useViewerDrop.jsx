@@ -207,7 +207,7 @@ export function useViewerDrop({ activeSourceId, setStatus, handleAssets, handleI
       })()}
       detail={(() => {
         if (!pendingDrop) return null;
-        const isCloud = ['supabase-storage', 'r2-bucket'].includes(pendingDrop.source?.type);
+        const isCloud = pendingDrop.source?.type === 'r2-bucket';
         if (pendingDrop.mode === 'images') {
           return isCloud
             ? 'Results will be uploaded to the active cloud collection.'
@@ -218,7 +218,7 @@ export function useViewerDrop({ activeSourceId, setStatus, handleAssets, handleI
       actions={(() => {
         if (!pendingDrop) return [];
         const sourceType = pendingDrop.source?.type;
-        const isCloud = ['supabase-storage', 'r2-bucket'].includes(sourceType);
+        const isCloud = sourceType === 'r2-bucket';
         const isAppStorage = sourceType === 'app-storage';
         const isUrl = sourceType === 'public-url';
 

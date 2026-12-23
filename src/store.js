@@ -87,6 +87,9 @@ const DEBUG_LOD_RENDER_SCALE_KEY = 'debugLodRenderScale';
 const DEBUG_MIN_SORT_INTERVAL_KEY = 'debugMinSortIntervalMs';
 const DEBUG_RENDER_STATS_KEY = 'debugShowRenderStats';
 const LOADING_INFO_KEY = 'loadingInfoEnabled';
+const ASSET_BUFFER_SIZE_KEY = 'assetBufferSize';
+
+const clampAssetBufferSize = (value) => Math.max(1, Math.min(10, Math.round(Number(value)) || 3));
 
 const UI_PREFERENCES_KEY = 'ui-preferences';
 
@@ -333,6 +336,7 @@ const persistedLodRenderScale = getPersistedNumber(DEBUG_LOD_RENDER_SCALE_KEY, 1
 const persistedMinSortIntervalMs = getPersistedNumber(DEBUG_MIN_SORT_INTERVAL_KEY, 0);
 const persistedShowRenderStats = getPersistedBoolean(DEBUG_RENDER_STATS_KEY, false);
 const persistedLoadingInfo = getPersistedBoolean(LOADING_INFO_KEY, false);
+const persistedAssetBufferSize = clampAssetBufferSize(getPersistedNumber(ASSET_BUFFER_SIZE_KEY, 3));
 
 const persistedUiPrefs = normalizeUiPrefs(getPersistedJson(UI_PREFERENCES_KEY, null));
 
@@ -510,6 +514,10 @@ export const useStore = create(
   debugMinSortIntervalMs: Math.max(0, persistedMinSortIntervalMs),
   debugShowRenderStats: persistedShowRenderStats,
   loadingInfoEnabled: persistedLoadingInfo,
+  /** Downloaded files kept on each side of the displayed one */
+  assetBufferSize: persistedAssetBufferSize,
+  /** The asset that could not be loaded, or null: { id, name } */
+  loadError: null,
   qualityPreset: (QUALITY_PRESETS[persistedQualityPreset] || persistedQualityPreset === 'debug-custom')
     ? persistedQualityPreset
     : 'default',
@@ -1010,6 +1018,18 @@ export const useStore = create(
     }
     set({ debugRuntimeLodEnabled: value });
   },
+
+  setAssetBufferSize: (size) => {
+    const value = clampAssetBufferSize(size);
+    try {
+      window.localStorage?.setItem(ASSET_BUFFER_SIZE_KEY, String(value));
+    } catch (err) {
+      console.warn('[Store] Failed to persist assetBufferSize', err);
+    }
+    set({ assetBufferSize: value });
+  },
+
+  setLoadError: (loadError) => set({ loadError }),
 
   setLoadingInfoEnabled: (enabled) => {
     const value = Boolean(enabled);

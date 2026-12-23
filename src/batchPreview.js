@@ -4,7 +4,8 @@
 import { useStore } from './store.js';
 import { clearBackground } from './backgroundManager.js';
 import { savePreviewBlob } from './fileStorage.js';
-import { ensureSplatEntry, getSplatCache } from './splatManager.js';
+import { ensureSplatEntry, getSplatCache, retainOnlySplats } from './splatManager.js';
+import { getAssetCacheKey, updateAssetBuffer } from './assetBuffer.js';
 import { isImmersiveModeActive, pauseImmersiveMode, resumeImmersiveMode } from './immersiveMode.js';
 import {
   getAssetList,
@@ -46,12 +47,15 @@ const loadSplatFileFast = async (asset) => {
     const entry = await ensureSplatEntry(asset);
     if (!entry) throw new Error('Unable to activate splat entry');
 
-    const cache = getSplatCache();
-    cache.forEach((cached, id) => {
-      cached.mesh.visible = id === asset.id;
+    const cacheKey = getAssetCacheKey(asset);
+    getSplatCache().forEach((cached, id) => {
+      cached.mesh.visible = id === cacheKey;
     });
 
     setCurrentMesh(entry.mesh);
+    // Keep one splat decoded and a few files ahead, however long the collection is.
+    retainOnlySplats(new Set([cacheKey]));
+    void updateAssetBuffer(asset);
     viewerEl.classList.add('has-mesh');
     if (spark?.update && camera) {
       void spark.update({ scene, camera });

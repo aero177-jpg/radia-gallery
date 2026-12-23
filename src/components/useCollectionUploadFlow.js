@@ -32,8 +32,6 @@ const FORMAT_ACCEPT = getFormatAccept();
 const IMAGE_ACCEPT = `${DEFAULT_IMAGE_EXTENSIONS.join(',')},image/*`;
 const IS_ANDROID = isAndroidUserAgent();
 const AUTO_RELOAD_DELAY_MS = 500;
-const SUPABASE_RESCAN_INTERVAL_MS = 500;
-const SUPABASE_RESCAN_ATTEMPTS = 6;
 const R2_RESCAN_INTERVAL_MS = 500;
 const R2_RESCAN_ATTEMPTS = 6;
 
@@ -62,14 +60,11 @@ const getLocalFileKey = (file) => {
 };
 
 const waitForRemoteRescan = async (source, { expectedMin = 1 } = {}) => {
-  if (!source || !['supabase-storage', 'r2-bucket'].includes(source?.type) || typeof source?.rescan !== 'function') {
+  if (!source || source.type !== 'r2-bucket' || typeof source?.rescan !== 'function') {
     return false;
   }
 
-  const attempts = source?.type === 'r2-bucket' ? R2_RESCAN_ATTEMPTS : SUPABASE_RESCAN_ATTEMPTS;
-  const interval = source?.type === 'r2-bucket' ? R2_RESCAN_INTERVAL_MS : SUPABASE_RESCAN_INTERVAL_MS;
-
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
+  for (let attempt = 0; attempt < R2_RESCAN_ATTEMPTS; attempt += 1) {
     try {
       const result = await source.rescan({ applyChanges: true });
       const addedCount = result?.added?.length || 0;
@@ -79,7 +74,7 @@ const waitForRemoteRescan = async (source, { expectedMin = 1 } = {}) => {
     } catch (err) {
       console.warn('[UploadFlow] Remote rescan failed', err);
     }
-    await delay(interval);
+    await delay(R2_RESCAN_INTERVAL_MS);
   }
 
   return false;
@@ -102,18 +97,6 @@ export const isImageFile = (file) => {
 const getCollectionUploadCopy = (source) => {
   const collectionName = source?.name || 'this collection';
   const type = source?.type || 'none';
-
-  if (type === 'supabase-storage') {
-    return {
-      title: 'Upload to Supabase',
-      subtitle: `Choose what you want to upload to "${collectionName}".`,
-      assetTitle: '3dgs scene upload',
-      assetSubtitle: 'Uploads supported 3DGS scenes to Supabase storage.',
-      imageTitle: 'Images to convert',
-      imageSubtitle: 'Sends images to cloud GPU and uploads the results to Supabase.',
-      note: '',
-    };
-  }
 
   if (type === 'r2-bucket') {
     return {
@@ -289,7 +272,7 @@ export function useCollectionUploadFlow({
 
     onLoadingChange?.(true);
     try {
-      if ((type === 'supabase-storage' || type === 'r2-bucket') && typeof resolvedSource?.uploadAssets === 'function') {
+      if (type === 'r2-bucket' && typeof resolvedSource?.uploadAssets === 'function') {
         const result = await resolvedSource.uploadAssets(valid);
         if (!result?.success) {
           onStatus?.('error');
@@ -343,8 +326,8 @@ export function useCollectionUploadFlow({
       reportError('Upload is disabled for this R2 source (write permission is off).');
       return;
     }
-    const prefix = type === 'supabase-storage' || type === 'r2-bucket' ? getCollectionPrefix(resolvedSource) : undefined;
-    const returnMode = type === 'supabase-storage' || type === 'r2-bucket' ? undefined : 'direct';
+    const prefix = type === 'r2-bucket' ? getCollectionPrefix(resolvedSource) : undefined;
+    const returnMode = type === 'r2-bucket' ? undefined : 'direct';
     const downloadMode = type === 'app-storage' || (!resolvedSource && !prepareOnly) || prepareOnly ? 'store' : undefined;
     const imageBatches = [imageFiles];
     const totalBatches = imageBatches.length;
@@ -360,14 +343,6 @@ export function useCollectionUploadFlow({
         s3AccessKeyId: cfg?.accessKeyId,
         s3SecretAccessKey: cfg?.secretAccessKey,
         s3Bucket: cfg?.bucket,
-      });
-    } else if (type === 'supabase-storage') {
-      const cfg = resolvedSource?.config?.config;
-      cloudStorageTarget = 'supabase';
-      cloudAccessString = JSON.stringify({
-        supabaseUrl: cfg?.supabaseUrl,
-        supabaseKey: cfg?.anonKey,
-        ...(cfg?.bucket ? { supabaseBucket: cfg.bucket } : {}),
       });
     }
 
@@ -486,7 +461,7 @@ export function useCollectionUploadFlow({
               }
             }
 
-            const hasIncrementalFiles = (type === 'supabase-storage' || type === 'r2-bucket')
+            const hasIncrementalFiles = type === 'r2-bucket'
               && Array.isArray(progress?.newFiles)
               && progress.newFiles.length > 0;
             if (hasIncrementalFiles && !incrementalRefreshInFlight) {
@@ -568,7 +543,7 @@ export function useCollectionUploadFlow({
           continue;
         }
 
-        if ((type === 'supabase-storage' || type === 'r2-bucket') && batchSuccessCount > 0) {
+        if (type === 'r2-bucket' && batchSuccessCount > 0) {
           await onRefreshAssets?.();
           await onAssetsUpdated?.({ mode: 'images', source: resolvedSource, files: batchFiles });
           const addedCount = batchSuccessCount || batchFiles.length;

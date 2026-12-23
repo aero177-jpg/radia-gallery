@@ -23,7 +23,8 @@ import {
   THREE,
 } from "./viewer.js";
 import { applyPreviewBackground, crossFadePreviewBackground, fadeOutBackground, captureAndApplyBackground, clearBackground, hasBackgroundForPreview, cancelBackgroundTransition } from "./backgroundManager.js";
-import { savePreviewBlob, listCachedFileNames } from "./fileStorage.js";
+import { savePreviewBlob } from "./fileStorage.js";
+import { clearAssetBuffer, updateAssetBuffer } from "./assetBuffer.js";
 import {
   fitViewToMesh,
   applyMetadataCamera,
@@ -63,6 +64,24 @@ export { updateViewerAspectRatio, resize } from "./layout.js";
 /** Navigation lock to prevent concurrent asset loads */
 let isNavigationLocked = false;
 
+/** Identifies the lock holder, so a cancelled navigation cannot release a newer one's lock. */
+let navigationLockId = 0;
+
+const lockNavigation = () => {
+  isNavigationLocked = true;
+  navigationLockId += 1;
+  return navigationLockId;
+};
+
+const unlockNavigation = (lockId) => {
+  if (lockId === navigationLockId) isNavigationLocked = false;
+};
+
+const forceUnlockNavigation = () => {
+  isNavigationLocked = false;
+  navigationLockId += 1;
+};
+
 /**
  * Callback invoked when a same-base view instance is navigated during VR.
  * Registered by vrMode on session start, cleared on session end.
@@ -81,7 +100,8 @@ export const setVrViewInstanceCallback = (cb) => {
 
 export const isNavigationLockedRef = () => isNavigationLocked;
 export const setNavigationLocked = (locked) => {
-  isNavigationLocked = locked;
+  if (locked) lockNavigation();
+  else forceUnlockNavigation();
 };
 
 export const cancelActiveSlideshowTransitionEffects = (options = {}) => {
@@ -100,7 +120,7 @@ export const cancelActiveSlideshowTransitionEffects = (options = {}) => {
   clearContinuousHandoff();
   cancelBackgroundTransition();
 
-  isNavigationLocked = false;
+  forceUnlockNavigation();
   ++loadGeneration;
 
   const viewerEl = document.getElementById('viewer');
@@ -119,6 +139,24 @@ export const cancelActiveSlideshowTransitionEffects = (options = {}) => {
  * and bail out early instead of corrupting camera state.
  */
 let loadGeneration = 0;
+
+/** Identifies the asset list being opened, so a slower earlier collection cannot replace it. */
+let assetListGeneration = 0;
+
+/** Call before replacing or clearing the asset list. Stops everything working on the old one. */
+export const beginAssetListChange = () => {
+  cancelActiveSlideshowTransitionEffects();
+  clearAssetBuffer();
+  getStoreState().setLoadError(null);
+  assetListGeneration += 1;
+  return assetListGeneration;
+};
+
+/** Show an asset's preview in the gallery, if the asset is still in the open list. */
+const publishAssetPreview = (asset) => {
+  const index = getAssetList().indexOf(asset);
+  if (index >= 0) getStoreState().updateAssetPreview(index, asset.preview);
+};
 
 /** Track if this is the very first asset load (no previous mesh) */
 let hasLoadedFirstAsset = false;
@@ -645,21 +683,24 @@ const refreshSparkForCurrentView = async (reason = 'unspecified', { waitForIdle 
   camera?.updateMatrix?.();
   camera?.updateMatrixWorld?.(true);
 
-  const restoreAutoUpdate = waitForIdle ? spark.autoUpdate : null;
+  // GPU recovery replaces `spark` while this waits.
+  const target = spark;
+  const restoreAutoUpdate = waitForIdle ? target.autoUpdate : null;
   if (waitForIdle) {
-    spark.autoUpdate = false;
+    target.autoUpdate = false;
   }
 
   try {
-    while (waitForIdle && spark.sorting) {
+    while (waitForIdle && target.sorting && target === spark) {
       await new Promise((resolve) => requestAnimationFrame(resolve));
     }
-    await spark.update({ scene, camera });
+    if (target !== spark) return;
+    await target.update({ scene, camera });
   } catch (error) {
     console.warn(`[fileLoader] Spark update failed (${reason})`, error);
   } finally {
     if (waitForIdle) {
-      spark.autoUpdate = restoreAutoUpdate;
+      target.autoUpdate = restoreAutoUpdate;
     }
   }
 };
@@ -707,6 +748,7 @@ export const loadSplatFile = async (assetOrFile, options = {}) => {
 
   // Stamp a generation so we can detect when a newer load has superseded this one
   const thisGeneration = ++loadGeneration;
+  getStoreState().setLoadError(null);
 
   if (!asset.skipStoredPreviewHydration) {
     await hydrateAssetPreviewFromStorage(asset);
@@ -866,6 +908,10 @@ export const loadSplatFile = async (assetOrFile, options = {}) => {
     if (!entry) {
       try {
         entry = await entryPromise;
+
+        // Bail out if a newer load or another collection superseded this one
+        if (loadGeneration !== thisGeneration) return;
+
         // Toggle visibility now that the entry is loaded
         if (entry) {
           if (!aspectApplied) {
@@ -896,6 +942,7 @@ export const loadSplatFile = async (assetOrFile, options = {}) => {
           requestRender();
         }
       } catch (error) {
+        if (loadGeneration !== thisGeneration) return;
         if (error?.code === "UNSUPPORTED_FORMAT") {
           store.setStatus(`Only ${supportedExtensionsText} 3DGS files are supported`);
           viewerEl.classList.remove("loading");
@@ -951,6 +998,7 @@ export const loadSplatFile = async (assetOrFile, options = {}) => {
             console.warn(`[SplatManager] Failed to preload ${neighbor.name}:`, err);
           });
       });
+    void updateAssetBuffer(asset);
 
     const { cameraMetadata, storedSettings, focusDistanceOverride, formatLabel } = entry;
     const { metadata: customMetadata, views: customViews, selectedView } = await resolveAssetView(asset);
@@ -966,6 +1014,7 @@ export const loadSplatFile = async (assetOrFile, options = {}) => {
         currentAsset: asset,
         views: customViews,
       });
+      if (loadGeneration !== thisGeneration) return;
     }
 
     // For non-ML Sharp splats, always apply CV→GL coordinate flip
@@ -1037,6 +1086,7 @@ export const loadSplatFile = async (assetOrFile, options = {}) => {
       wasImmersiveModeActive,
       store,
     );
+    if (loadGeneration !== thisGeneration) return;
     syncStoredCustomAnimationSettings(
       effectiveCustomAnimation,
       store,
@@ -1456,11 +1506,16 @@ export const loadSplatFile = async (assetOrFile, options = {}) => {
       `Debug: splats=${entry.mesh?.packedSplats?.numSplats ?? "-"}`,
     );
   } catch (error) {
+    if (loadGeneration !== thisGeneration) {
+      console.warn(`[fileLoader] Superseded load of ${asset.name} failed:`, error);
+      return;
+    }
     console.error(error);
     viewerEl.classList.remove("loading");
     store.setIsLoading(false);
+    store.setLoadError({ id: asset.id, name: asset.displayName || asset.name });
     clearMetadataCamera(resize);
-    store.setStatus("Load failed, please check the file or console log");
+    store.setStatus(`Could not load ${asset.displayName || asset.name}`);
     
     // Clean up any slide transition state on error
     cleanupSlideTransitionState();
@@ -1617,20 +1672,13 @@ const processEntries = async (entries) => {
 export const handleMultipleFiles = async (files) => {
   if (!files || files.length === 0) return;
 
-  // Cancel in-flight transitions and release nav lock (same as loadFromStorageSource)
-  cleanupSlideTransitionState();
-  cancelContinuousZoomAnimation();
-  cancelContinuousDollyZoomAnimation();
-  cancelContinuousOrbitAnimation();
-  cancelContinuousVerticalOrbitAnimation();
-  clearContinuousHandoff();
-  isNavigationLocked = false;
-  ++loadGeneration;
+  const listGeneration = beginAssetListChange();
 
   const store = getStoreState();
   store.clearActiveSource();
   const result = await setAssetListManager(files);
-  
+  if (assetListGeneration !== listGeneration) return;
+
   if (result.count === 0) {
     store.setStatus(`No supported files found. Supported: ${supportedExtensionsText}`);
     return;
@@ -1650,9 +1698,8 @@ export const handleMultipleFiles = async (files) => {
     const asset = result.assets[0];
     if (!asset.preview) {
       const storedPreview = await hydrateAssetPreviewFromStorage(asset);
-      if (storedPreview?.blob) {
-        store.updateAssetPreview(0, asset.preview);
-      }
+      if (assetListGeneration !== listGeneration) return;
+      if (storedPreview?.blob) publishAssetPreview(asset);
     }
     
     // Set up preview generation callback (same as multi-file branch)
@@ -1672,9 +1719,8 @@ export const handleMultipleFiles = async (files) => {
       const asset = result.assets[i];
       if (asset.preview) continue;
       const storedPreview = await hydrateAssetPreviewFromStorage(asset);
-      if (storedPreview?.blob) {
-        store.updateAssetPreview(i, asset.preview);
-      }
+      if (assetListGeneration !== listGeneration) return;
+      if (storedPreview?.blob) publishAssetPreview(asset);
     }
     
     // Set up preview generation callback
@@ -1719,12 +1765,9 @@ export const handleAddFiles = async (files, options = {}) => {
   
   for (let i = 0; i < result.newAssets.length; i++) {
     const asset = result.newAssets[i];
-    const globalIndex = startIndex + i;
     if (asset.preview) continue;
     const storedPreview = await hydrateAssetPreviewFromStorage(asset);
-    if (storedPreview?.blob) {
-      store.updateAssetPreview(globalIndex, asset.preview);
-    }
+    if (storedPreview?.blob) publishAssetPreview(asset);
   }
 
   if (options.selectFirstAdded && result.newAssets.length > 0) {
@@ -2041,7 +2084,7 @@ export const loadAssetByIndex = async (index) => {
   if (!asset) return;
   if (isNavigationLocked) return;
   
-  isNavigationLocked = true;
+  const lockId = lockNavigation();
   
   // Pause immersive mode immediately to prevent erratic camera during transition
   const wasImmersive = isImmersiveModeActive();
@@ -2072,7 +2115,7 @@ export const loadAssetByIndex = async (index) => {
       await loadSplatFile(asset, { outgoingCustomAnimationSettings });
     }
   } finally {
-    isNavigationLocked = false;
+    unlockNavigation(lockId);
     // Resume immersive mode after navigation completes
     if (wasImmersive) {
       resumeImmersiveMode();
@@ -2095,7 +2138,7 @@ export const replayCurrentAsset = async (options = {}) => {
     skipTimerReset = false,
   } = options;
 
-  isNavigationLocked = true;
+  const lockId = lockNavigation();
 
   const wasImmersive = isImmersiveModeActive();
   if (wasImmersive) {
@@ -2116,7 +2159,7 @@ export const replayCurrentAsset = async (options = {}) => {
     });
     return true;
   } finally {
-    isNavigationLocked = false;
+    unlockNavigation(lockId);
     if (wasImmersive) {
       resumeImmersiveMode();
     }
@@ -2130,28 +2173,9 @@ export const replayCurrentAsset = async (options = {}) => {
  * @param {import('./storage/AssetSource.js').AssetSource} source
  */
 export const loadFromStorageSource = async (source, options = {}) => {
-  // Force-cancel any in-flight transitions and animations that might be
-  // running from a previous source.  Without this, a mid-transition
-  // loadNextAsset/loadPrevAsset keeps the navigation lock held forever
-  // (the cancelled animation's Promise never resolved before this fix),
-  // and the camera can be left in a mid-slide offset position.
-  cleanupSlideTransitionState();
-  cancelContinuousZoomAnimation();
-  cancelContinuousDollyZoomAnimation();
-  cancelContinuousOrbitAnimation();
-  cancelContinuousVerticalOrbitAnimation();
-  clearContinuousHandoff();
-
-  // Release the navigation lock in case a loadNext/loadPrev was in progress.
-  // Their finally{} blocks will also set this to false when they eventually
-  // unblock, but we need it cleared NOW so the new source's loadSplatFile
-  // and subsequent prev/next calls aren't blocked.
-  isNavigationLocked = false;
-
-  // Bump the load generation so any in-flight loadSplatFile calls from the
-  // old source bail out at their next checkpoint instead of continuing to
-  // apply stale camera/scene state.
-  ++loadGeneration;
+  // Stops loads, transitions and the navigation lock of the previous collection.
+  const listGeneration = beginAssetListChange();
+  const isSuperseded = () => assetListGeneration !== listGeneration;
 
   const store = getStoreState();
   const { preferredIndex } = options || {};
@@ -2165,11 +2189,12 @@ export const loadFromStorageSource = async (source, options = {}) => {
     store.setStatus(`Loading assets from ${source.name}...`);
     
     // Import storage adapter
-    const { loadSourceAssets, loadAssetPreview } = await import('./storage/index.js');
+    const { loadSourceAssets, loadAssetPreview, listCachedAssetNames } = await import('./storage/index.js');
     const { setAdaptedAssets } = await import('./assetManager.js');
     
     // Get assets from source
     const adaptedAssets = await loadSourceAssets(source);
+    if (isSuperseded()) return;
 
     if (adaptedAssets.length === 0) {
       store.setStatus(`No supported assets found in ${source.name}`);
@@ -2187,6 +2212,9 @@ export const loadFromStorageSource = async (source, options = {}) => {
       return;
     }
     
+    const cachedNames = await listCachedAssetNames(source.id);
+    if (isSuperseded()) return;
+
     // Reset current state
     resetSplatManager();
     setCurrentMesh(null);
@@ -2202,17 +2230,9 @@ export const loadFromStorageSource = async (source, options = {}) => {
     
     // Set the adapted assets in the asset manager
     const result = setAdaptedAssets(adaptedAssets);
-
-    // Hydrate cached flags from IndexedDB settings
-    try {
-      const cachedNames = await listCachedFileNames();
-      const cachedSet = new Set(cachedNames);
-      result.assets.forEach((asset) => {
-        asset.isCached = cachedSet.has(asset.name);
-      });
-    } catch (err) {
-      console.warn('[FileLoader] Failed to hydrate cache flags', err);
-    }
+    result.assets.forEach((asset) => {
+      asset.isCached = cachedNames.has(asset.name);
+    });
 
     // Update store with assets
     store.setAssets(result.assets);
@@ -2226,19 +2246,19 @@ export const loadFromStorageSource = async (source, options = {}) => {
     
     // Load previews from source for all assets (in background)
     const loadPreviews = async () => {
-      for (let i = 0; i < result.assets.length; i++) {
-        const asset = result.assets[i];
+      for (const asset of [...result.assets]) {
+        if (isSuperseded()) return;
         if (asset.preview) continue;
         const storedPreview = await hydrateAssetPreviewFromStorage(asset);
         if (storedPreview?.blob) {
-          store.updateAssetPreview(i, asset.preview);
+          publishAssetPreview(asset);
           continue;
         }
 
         const preview = await loadAssetPreview(asset);
         if (preview) {
           replacePreviewUrl(asset, preview);
-          store.updateAssetPreview(i, asset.preview);
+          publishAssetPreview(asset);
         }
       }
     };
@@ -2253,17 +2273,19 @@ export const loadFromStorageSource = async (source, options = {}) => {
       store.setCurrentAssetIndex(indexToLoad);
       await loadSplatFile(result.assets[indexToLoad]);
     }
+    if (isSuperseded()) return;
 
     void syncViewInstancesForAssetList(store).catch((err) => {
       console.warn('[FileLoader] Failed to pre-sync view instances for source assets', err);
     });
     
   } catch (error) {
+    if (isSuperseded()) return;
     console.error('Failed to load from storage source:', error);
     store.setStatus(`Failed to load from ${source.name}: ${error.message}`);
     store.clearActiveSource();
   } finally {
-    store.setIsLoading(false);
+    if (!isSuperseded()) store.setIsLoading(false);
   }
 };
 
@@ -2290,7 +2312,7 @@ export const loadNextAsset = async (options = {}) => {
   }
   if (isNavigationLocked) return { advanced: false, reusedSameBase: false };
   
-  isNavigationLocked = true;
+  const lockId = lockNavigation();
   if (!options.skipTimerReset) {
     resetSlideshowTimer();
   }
@@ -2335,7 +2357,7 @@ export const loadNextAsset = async (options = {}) => {
       }
     }
   } finally {
-    isNavigationLocked = false;
+    unlockNavigation(lockId);
     // Resume immersive mode after navigation completes
     if (wasImmersive) {
       resumeImmersiveMode();
@@ -2368,7 +2390,7 @@ export const loadPrevAsset = async (options = {}) => {
   }
   if (isNavigationLocked) return { advanced: false, reusedSameBase: false };
   
-  isNavigationLocked = true;
+  const lockId = lockNavigation();
   if (!options.skipTimerReset) {
     resetSlideshowTimer();
   }
@@ -2409,7 +2431,7 @@ export const loadPrevAsset = async (options = {}) => {
       }
     }
   } finally {
-    isNavigationLocked = false;
+    unlockNavigation(lockId);
     // Resume immersive mode after navigation completes
     if (wasImmersive) {
       resumeImmersiveMode();
@@ -2432,7 +2454,7 @@ export const reloadCurrentAsset = async ({ rebuildSplatCache = false } = {}) => 
   const asset = getAssetByIndex(index);
   if (!asset) return;
 
-  isNavigationLocked = true;
+  const lockId = lockNavigation();
 
   const wasImmersive = isImmersiveModeActive();
   if (wasImmersive) {
@@ -2447,7 +2469,7 @@ export const reloadCurrentAsset = async ({ rebuildSplatCache = false } = {}) => 
     }
     await loadSplatFile(asset);
   } finally {
-    isNavigationLocked = false;
+    unlockNavigation(lockId);
     if (wasImmersive) {
       resumeImmersiveMode();
     }

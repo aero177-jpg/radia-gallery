@@ -116,7 +116,7 @@ export class AppStorageSource extends AssetSource {
       throw new Error('Missing asset name');
     }
 
-    const record = await loadCachedAssetBlob(fileName);
+    const record = await loadCachedAssetBlob(this.id, fileName);
     if (!record?.blob) {
       throw new Error(`Cached asset not found: ${fileName}`);
     }
@@ -150,7 +150,7 @@ export class AppStorageSource extends AssetSource {
     for (const path of toDelete) {
       const fileName = getFilename(path);
       try {
-        const removedOk = await deleteCachedAssetBlob(fileName);
+        const removedOk = await deleteCachedAssetBlob(this.id, fileName);
         if (!removedOk) {
           failed.push({ path, error: 'Failed to remove cached asset' });
           continue;
@@ -187,7 +187,7 @@ export class AppStorageSource extends AssetSource {
 
     for (const file of files) {
       if (!file?.name) continue;
-      const ok = await saveCachedAssetBlob(file.name, file, { size: file.size, type: file.type });
+      const ok = await saveCachedAssetBlob(this.id, file.name, file, { size: file.size, type: file.type });
       if (ok) {
         imported += 1;
         const existing = (manifest.assets || []).find((asset) => asset?.name === file.name);

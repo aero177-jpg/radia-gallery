@@ -7,13 +7,14 @@
 import { scene, THREE } from "./viewer.js";
 import { getFormatHandler } from "./formats/index.js";
 import { useStore } from "./store.js";
+import { getAssetCacheKey as getCacheKey, getAssetFile } from "./assetBuffer.js";
 import { DEFAULT_AUTO_ORBIT_SETTINGS, getAutoOrbitParameters, normalizeAutoOrbitSettings } from './autoOrbitConfig.js';
 
 let splatGroup = null;
 const cache = new Map();
 const loading = new Map();
-
-const getCacheKey = (asset) => asset?.cacheKey || asset?.baseAssetId || asset?.id;
+/** Bumped on reset, so loads started before it cannot add their mesh afterwards. */
+let cacheEpoch = 0;
 
 // Export cache for direct access (used during preloaded transitions)
 export const getSplatCache = () => cache;
@@ -50,40 +51,16 @@ const disposeEntry = (entry) => {
   disposeMesh(entry.mesh);
 };
 
-/**
- * Ensure asset has a File object.
- * For storage source assets, loads the file lazily.
- */
-const ensureAssetFile = async (asset) => {
-  if (asset.file) return asset.file;
-
-  if (asset._transientSource && asset._remoteAsset) {
-    return asset._transientSource.fetchAssetFile(asset._remoteAsset);
-  }
-  
-  // Check if this is a storage source asset
-  if (asset.sourceId && asset._remoteAsset) {
-    const { loadAssetFile } = await import("./storage/sourceAssetAdapter.js");
-    return loadAssetFile(asset);
-  }
-  
-  throw new Error("Asset has no file and no source");
-};
-
 const createEntry = async (asset, { onProgress } = {}) => {
   onProgress?.({ stage: 'file', message: 'Opening splat file...' });
 
-  // Get file - may need to load from storage source
-  const file = await ensureAssetFile(asset);
+  const file = await getAssetFile(asset);
   if (!file) {
     const err = new Error("Missing file reference for asset");
     err.code = "MISSING_FILE";
     throw err;
   }
   
-  // Update asset's file reference
-  asset.file = file;
-
   const formatHandler = getFormatHandler(file);
   if (!formatHandler) {
     const err = new Error(`Unsupported file: ${asset.name}`);
@@ -217,15 +194,18 @@ export const ensureSplatEntry = async (asset, options = {}) => {
   if (cache.has(cacheKey)) return cache.get(cacheKey);
   if (loading.has(cacheKey)) return loading.get(cacheKey);
 
+  const epoch = cacheEpoch;
   const promise = createEntry(asset, options)
     .then((entry) => {
+      if (epoch !== cacheEpoch) {
+        disposeEntry(entry);
+        return null;
+      }
       cache.set(cacheKey, entry);
-      loading.delete(cacheKey);
       return entry;
     })
-    .catch((err) => {
-      loading.delete(cacheKey);
-      throw err;
+    .finally(() => {
+      if (loading.get(cacheKey) === promise) loading.delete(cacheKey);
     });
 
   loading.set(cacheKey, promise);
@@ -468,6 +448,7 @@ export const retainOnlySplats = (assetIds) => {
 };
 
 export const resetSplatManager = () => {
+  cacheEpoch += 1;
   cache.forEach(disposeEntry);
   cache.clear();
   loading.clear();

@@ -22,12 +22,13 @@ import {
   faEllipsisVertical,
   faDatabase,
 } from '@fortawesome/free-solid-svg-icons';
-import { SupabaseIcon, CloudFlareIcon } from '../icons/customIcons';
+import { CloudFlareIcon } from '../icons/customIcons';
 import {
   deleteSource,
   touchSource,
   setDefaultSource,
   cacheCollectionAssets,
+  listCachedAssetNames,
   syncCollectionCache,
   clearCollectionCache,
   loadCollectionManifest,
@@ -38,14 +39,12 @@ import { clearBackground } from '../backgroundManager';
 import { requestRender, setCurrentMesh } from '../viewer';
 import { useStore } from '../store';
 import { getAssetList } from '../assetManager.js';
-import { listCachedFileNames } from '../fileStorage.js';
 import { useCollectionUploadFlow } from './useCollectionUploadFlow.js';
 import Modal from './Modal';
 
 const TYPE_ICONS = {
   'local-folder': faFolder,
   'app-storage': faDatabase,
-  'supabase-storage': 'supabase',
   'r2-bucket': 'cloudflare',
   'public-url': faLink,
 };
@@ -53,7 +52,6 @@ const TYPE_ICONS = {
 const TYPE_LABELS = {
   'local-folder': 'Local',
   'app-storage': 'App',
-  'supabase-storage': 'Supabase',
   'r2-bucket': 'R2',
   'public-url': 'URL',
 };
@@ -119,8 +117,7 @@ function StorageSourceItem({
       return;
     }
     try {
-      const cachedNames = await listCachedFileNames();
-      const cachedSet = new Set(cachedNames);
+      const cachedSet = await listCachedAssetNames(source.id);
       const assetList = getAssetList();
       const removedNames = await getRemovedAssetNames(source.id);
       const removedSet = new Set(removedNames);
@@ -147,9 +144,7 @@ function StorageSourceItem({
         if (manifest?.assets?.length) {
           const visibleAssets = manifest.assets.filter((asset) => !removedSet.has(asset?.name));
           totalForSource = visibleAssets.length;
-          cachedForSource = cachedSet.size === 0
-            ? visibleAssets.length
-            : visibleAssets.filter((asset) => cachedSet.has(asset?.name)).length;
+          cachedForSource = visibleAssets.filter((asset) => cachedSet.has(asset?.name)).length;
           if (!source.isConnected()) {
             setAssetCount(totalForSource);
           }
@@ -171,8 +166,7 @@ function StorageSourceItem({
       return;
     }
     try {
-      const cachedNames = await listCachedFileNames();
-      const cachedSet = new Set(cachedNames);
+      const cachedSet = await listCachedAssetNames(source.id);
       const assetList = getAssetList();
       const removedNames = await getRemovedAssetNames(source.id);
       const removedSet = new Set(removedNames);
@@ -191,9 +185,7 @@ function StorageSourceItem({
         if (manifest?.assets?.length) {
           const visibleAssets = manifest.assets.filter((asset) => !removedSet.has(asset?.name));
           totalForSource = visibleAssets.length;
-          cachedForSource = cachedSet.size === 0
-            ? visibleAssets.length
-            : visibleAssets.filter((asset) => cachedSet.has(asset?.name)).length;
+          cachedForSource = visibleAssets.filter((asset) => cachedSet.has(asset?.name)).length;
           if (!source.isConnected()) {
             setAssetCount(totalForSource);
           }
@@ -209,7 +201,7 @@ function StorageSourceItem({
   const refreshAssets = useCallback(async () => {
     setIsLoading(true);
     try {
-      if ((source.type === 'supabase-storage' || source.type === 'r2-bucket') && typeof source.rescan === 'function') {
+      if (source.type === 'r2-bucket' && typeof source.rescan === 'function') {
         const applied = await source.rescan({ applyChanges: true });
         if (!applied?.success) {
           setStatus('error');
@@ -310,7 +302,7 @@ function StorageSourceItem({
         return;
       }
 
-      // For other source types (Supabase, URL), use normal flow
+      // For other source types (R2, URL), use normal flow
       const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
 
       // Helper to set status from cache
@@ -515,7 +507,7 @@ function StorageSourceItem({
 
   const handleConfirmRemove = useCallback(async () => {
     const shouldRemoveCache = removeCache && cachedCount > 0;
-    const canRemoveRemote = source.type === 'supabase-storage' || source.type === 'r2-bucket' || source.type === 'app-storage';
+    const canRemoveRemote = source.type === 'r2-bucket' || source.type === 'app-storage';
     const shouldRemoveRemote = removeRemote && canRemoveRemote;
     const shouldRemoveSource = removeSource;
 
@@ -655,9 +647,7 @@ function StorageSourceItem({
                 <span class="source-name-text">{source.name}</span>
               </div>
               <div class="source-meta">
-                {TYPE_ICONS[source.type] === 'supabase' ? (
-                  <SupabaseIcon size={10} className="source-type-icon" />
-                ) : TYPE_ICONS[source.type] === 'cloudflare' ? (
+                {TYPE_ICONS[source.type] === 'cloudflare' ? (
                   <CloudFlareIcon size={12} className="source-type-icon" />
                 ) : (
                   <FontAwesomeIcon icon={TYPE_ICONS[source.type] || faFolder} className="source-type-icon" />
@@ -780,7 +770,7 @@ function StorageSourceItem({
               <button
                 class="source-action-btn"
                 onClick={handleUploadClick}
-                title={source.type === 'supabase-storage' ? 'Upload files to Supabase' : source.type === 'r2-bucket' ? 'Upload files to R2' : 'Convert images with Cloud GPU'}
+                title={source.type === 'r2-bucket' ? 'Upload files to R2' : 'Convert images with Cloud GPU'}
                 style={actionButtonStyle}
               >
                 <FontAwesomeIcon icon={faUpload} />
@@ -827,7 +817,6 @@ function StorageSourceItem({
           const isLocalCollection = source.type === 'local-folder';
           const isAppStorage = source.type === 'app-storage';
           const isUrlCollection = source.type === 'public-url';
-          const isSupabase = source.type === 'supabase-storage';
           const isR2 = source.type === 'r2-bucket';
 
           if (isLocalCollection) {
@@ -862,14 +851,6 @@ function StorageSourceItem({
             );
           }
 
-          if (isSupabase && removeRemote) {
-            return (
-              <p class="modal-note">
-                Selected items will be deleted from the Supabase collection and removed from the list.
-              </p>
-            );
-          }
-
           if (isR2 && removeRemote) {
             return (
               <p class="modal-note">
@@ -878,7 +859,7 @@ function StorageSourceItem({
             );
           }
 
-          if (isSupabase || isR2) {
+          if (isR2) {
             return (
               <p class="modal-note">
                 Removing here only disconnects the collection; files remain in storage unless selected below.
@@ -923,7 +904,7 @@ function StorageSourceItem({
           </div>
         )}
 
-        {(source.type === 'supabase-storage' || (source.type === 'r2-bucket' && canDeleteForSource) || source.type === 'app-storage') && (
+        {((source.type === 'r2-bucket' && canDeleteForSource) || source.type === 'app-storage') && (
           <div class="modal-checkbox">
             <label>
               <input
@@ -931,16 +912,12 @@ function StorageSourceItem({
                 checked={removeRemote}
                 onChange={(e) => setRemoveRemote(e.target.checked)}
               />
-              {source.type === 'supabase-storage'
-                ? 'Delete from Supabase storage'
-                : source.type === 'r2-bucket'
+              {source.type === 'r2-bucket'
                   ? 'Delete from R2 storage'
                   : 'Delete from app storage'}
             </label>
             <div class="modal-subnote">
-              {source.type === 'supabase-storage'
-                ? 'Removes files and manifest entries from the linked Supabase collection.'
-                : source.type === 'r2-bucket'
+              {source.type === 'r2-bucket'
                   ? 'Removes files and manifest entries from the linked R2 collection.'
                   : 'Removes files stored inside the app for this collection.'}
             </div>

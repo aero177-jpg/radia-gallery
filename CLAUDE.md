@@ -28,7 +28,7 @@ When you find another misleading name or undocumented interaction, add it here o
 ## Commands
 
 - `npm ci`, then `npm run dev` (Vite, http://localhost:5173)
-- `npm run build`, then `npm run test:regress` for transition regressions on the real GPU (see TESTING). No unit tests or linter.
+- `npm run build`, then `npm run test:regress` for transition regressions on the real GPU (see TESTING). `npm run test:loading` and `npm run test:sync` are headless. No unit tests or linter.
 - To check a build without touching the repo: `npx vite build --outDir <scratch dir> --emptyOutDir`
 
 ## Read before working

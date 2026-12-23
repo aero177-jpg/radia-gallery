@@ -25,12 +25,10 @@ import SelectableOptionItem from './SelectableOptionItem';
 
 const iconByKey = {
   clearUrlCollections: faLink,
-  clearSupabaseCollections: faServer,
   clearR2Collections: faServer,
   clearLocalFolderCollections: faFolder,
   clearAppStorageCollections: faHardDrive,
   clearCloudGpuSettings: faCloud,
-  clearSupabaseSettings: faCog,
   clearR2Settings: faCog,
   clearViewerPrefs: faCog,
   clearFileSettings: faFolder,
@@ -43,7 +41,6 @@ const clearDataSections = [
     title: 'Collections',
     keys: [
       'clearUrlCollections',
-      'clearSupabaseCollections',
       'clearR2Collections',
       'clearLocalFolderCollections',
       'clearAppStorageCollections',
@@ -61,7 +58,6 @@ const clearDataSections = [
     title: 'Settings & preferences',
     keys: [
       'clearCloudGpuSettings',
-      'clearSupabaseSettings',
       'clearR2Settings',
       'clearViewerPrefs',
     ],

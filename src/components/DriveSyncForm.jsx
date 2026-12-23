@@ -8,7 +8,6 @@ import { preloadGoogleAuth } from '../sync/googleAuth.js';
 const CONFLICT_LABELS = {
   r2: 'R2 settings',
   cloudGpu: 'Cloud GPU settings',
-  supabase: 'Supabase settings',
   sources: 'collections',
 };
 
@@ -29,7 +28,6 @@ const describeRestore = (summary) => {
   const items = [
     summary?.r2SettingsImported && 'R2 settings',
     summary?.cloudGpuSettingsImported && 'Cloud GPU settings',
-    summary?.supabaseSettingsImported && 'Supabase settings',
     summary?.sourcesImported > 0
       && `${summary.sourcesImported} collection${summary.sourcesImported === 1 ? '' : 's'}`,
   ].filter(Boolean);
@@ -93,7 +91,7 @@ function DriveSyncForm({ onBack, onClose }) {
       </p>
 
       <ul class="feature-list bullet-list">
-        <li>Saves R2, Supabase and Cloud GPU keys, and cloud collections</li>
+        <li>Saves R2 and Cloud GPU keys, and cloud collections</li>
         <li>Radia can only see its own data, not your other Drive files</li>
         <li>Synced keys are protected by your Google account, not your vault password</li>
       </ul>

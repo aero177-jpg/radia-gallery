@@ -833,7 +833,7 @@ const fetchAndHandleResults = async ({
   };
 };
 
-const isRemoteStorageTarget = (storageTarget) => ['r2', 'supabase'].includes((storageTarget || '').toLowerCase());
+const isRemoteStorageTarget = (storageTarget) => (storageTarget || '').toLowerCase() === 'r2';
 
 const generateJobId = () => {
   const cryptoObj = typeof globalThis !== 'undefined' ? globalThis.crypto : null;

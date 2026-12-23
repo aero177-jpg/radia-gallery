@@ -1,7 +1,7 @@
 /**
  * Connect to Storage Dialog
  *
- * Modal dialog for adding new collections backed by Local Folder, Supabase, or R2 storage.
+ * Modal dialog for adding new collections backed by Local Folder or R2 storage.
  */
 
 import { useState, useCallback, useEffect } from 'preact/hooks';
@@ -12,7 +12,6 @@ import TierCard from './connectStorage/TierCard.jsx';
 import LocalFolderForm from './connectStorage/LocalFolderForm.jsx';
 import AppStorageForm from './connectStorage/AppStorageForm.jsx';
 import UrlCollectionForm from './connectStorage/UrlCollectionForm.jsx';
-import SupabaseForm from './connectStorage/SupabaseForm.jsx';
 import R2Form from './connectStorage/R2Form.jsx';
 import ImportZipForm from './ImportZipForm.jsx';
 import DriveSyncForm, { getDriveSyncSummary, useDriveSyncState } from './DriveSyncForm.jsx';
@@ -90,11 +89,6 @@ function ConnectStorageDialog({ isOpen, onClose, onConnect, editSource, onEditCo
               />
             )}
             <TierCard
-              type="supabase-storage"
-              selected={false}
-              onSelect={setSelectedTier}
-            />
-            <TierCard
               type="r2-bucket"
               selected={false}
               onSelect={setSelectedTier}
@@ -151,8 +145,6 @@ function ConnectStorageDialog({ isOpen, onClose, onConnect, editSource, onEditCo
         <LocalFolderForm onConnect={handleConnect} onBack={handleBack} />
       ) : selectedTier === 'app-storage' ? (
         <AppStorageForm onConnect={handleConnect} onBack={handleBack} />
-      ) : selectedTier === 'supabase-storage' ? (
-        <SupabaseForm onConnect={handleConnect} onBack={handleBack} />
       ) : selectedTier === 'r2-bucket' ? (
         <R2Form onConnect={handleConnect} onBack={handleBack} />
       ) : selectedTier === 'public-url' ? (

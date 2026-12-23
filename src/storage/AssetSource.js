@@ -13,7 +13,7 @@
 
 /**
  * Abstract base class for asset sources.
- * Each storage adapter (local folder, URL, Supabase) extends this class.
+ * Each storage adapter (local folder, URL, R2) extends this class.
  */
 export class AssetSource {
   /**

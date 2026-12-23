@@ -12,7 +12,7 @@ const DEFAULT_STATE = {
   // True when local changes have not reached Drive yet.
   pending: false,
   error: '',
-  // Fingerprints at the last sync: { r2, cloudGpu, supabase, sources: { [id]: hash } }
+  // Fingerprints at the last sync: { r2, cloudGpu, sources: { [id]: hash } }
   base: {},
 };
 

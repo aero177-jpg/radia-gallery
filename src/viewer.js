@@ -201,15 +201,6 @@ const reportRecoveryStatus = (message) => {
   import('./store.js').then(({ useStore }) => {
     useStore.getState().setStatus(message);
   }).catch(() => {});
-
-  import('./store.js').then(({ useStore }) => {
-    const apply = () => applySparkPerformanceSettings(useStore.getState());
-    apply();
-    useStore.subscribe(
-      (s) => `${s.debugSplatShLevel}:${s.debugLodSplatCount}:${s.debugLodRenderScale}:${s.debugMinSortIntervalMs}`,
-      apply,
-    );
-  }).catch(() => {});
 };
 
 const recoverViewerFromGlFault = async (reason = 'WebGL fault') => {
@@ -225,12 +216,14 @@ const recoverViewerFromGlFault = async (reason = 'WebGL fault') => {
   reportRecoveryStatus('WebGL issue detected. Recovering renderer...');
 
   try {
-    resetViewer(viewerEl, { preserveBackground: true });
-
-    const [{ resetSplatManager }, { reloadCurrentAsset, resize }] = await Promise.all([
+    const [{ resetSplatManager }, { cancelActiveSlideshowTransitionEffects, reloadCurrentAsset, resize }] = await Promise.all([
       import('./splatManager.js'),
       import('./fileLoader.js'),
     ]);
+
+    // A slide change in progress holds the navigation lock, which would skip the reload.
+    cancelActiveSlideshowTransitionEffects();
+    resetViewer(viewerEl, { preserveBackground: true });
 
     resetSplatManager();
     await reloadCurrentAsset();
@@ -482,10 +475,8 @@ export const initViewer = (viewerEl) => {
   };
 
   webglContextRestoredHandler = () => {
-    glContextLost = false;
-    clearContextLossRecoveryTimer();
-    renderSuspended = false;
-    requestRender();
+    // The restored context is empty: Spark's textures are gone, so rebuild here as well.
+    void recoverViewerFromGlFault('webglcontextrestored');
   };
 
   renderer.domElement.addEventListener('webglcontextlost', webglContextLostHandler, false);
@@ -657,9 +648,11 @@ export const initViewer = (viewerEl) => {
 };
 
 export const startRenderLoop = () => {
-  let lastTime = performance.now();
   const targetFrameMs = 1000 / 60; // cap at 60 FPS
-  let lastRenderTime = performance.now();
+  // Frames arrive slightly early or late. Without some slack, a 60 Hz display skips
+  // every frame that is a fraction of a millisecond early.
+  const FRAME_TOLERANCE_MS = 2;
+  let nextFrameAt = performance.now();
 
   const animate = () => {
     requestAnimationFrame(animate);
@@ -669,14 +662,11 @@ export const startRenderLoop = () => {
 
     const now = performance.now();
     if (fpsLimitEnabled) {
-      const elapsedSinceRender = now - lastRenderTime;
-      if (elapsedSinceRender < targetFrameMs) {
-        return;
-      }
-      // Align to the frame boundary to reduce drift on high-refresh monitors
-      lastRenderTime = now - (elapsedSinceRender % targetFrameMs);
-    } else {
-      lastRenderTime = now;
+      const late = now - nextFrameAt + FRAME_TOLERANCE_MS;
+      if (late < 0) return;
+      // Stay on the 60 Hz grid. After a slow frame, wait for the next slot instead of
+      // rendering again at once, which would pile up work on slow GPUs.
+      nextFrameAt += (Math.floor(late / targetFrameMs) + 1) * targetFrameMs;
     }
 
     if (renderSuspended || !renderer || !controls || !composer || !camera) {

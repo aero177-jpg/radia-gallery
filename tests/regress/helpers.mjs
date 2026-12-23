@@ -23,7 +23,12 @@ export const cacheDemoAssets = async (context) => {
     const headers = { 'access-control-allow-origin': '*', 'content-type': 'application/octet-stream' };
     if (existsSync(file)) return route.fulfill({ status: 200, headers, body: readFileSync(file) });
 
-    const response = await route.fetch();
+    // The app downloads ahead, so a test can end with a request still running.
+    const response = await route.fetch().catch((error) => {
+      if (/Test ended|has been closed/.test(error.message)) return null;
+      throw error;
+    });
+    if (!response) return;
     if (response.status() !== 200) return route.fulfill({ response });
     const body = await response.body();
     writeFileSync(file, body);

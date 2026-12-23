@@ -8,7 +8,7 @@ import {
   faLink,
   faDatabase,
 } from '@fortawesome/free-solid-svg-icons';
-import { SupabaseIcon, CloudFlareIcon, CloudGpuIcon } from '../../icons/customIcons';
+import { CloudFlareIcon, CloudGpuIcon } from '../../icons/customIcons';
 import { SOURCE_TIERS } from '../../storage/index.js';
 
 const ICONS = {
@@ -17,7 +17,6 @@ const ICONS = {
   upload: faUpload,
   link: faLink,
   database: faDatabase,
-  supabase: SupabaseIcon,
   cloudflare: CloudFlareIcon,
   'cloud-gpu': CloudGpuIcon,
 };
@@ -33,9 +32,7 @@ function TierCard({ type, selected, onSelect, disabled, description }) {
       disabled={disabled}
     >
       <div class="tier-icon">
-        {info.icon === 'supabase' ? (
-          <SupabaseIcon size={20} className="tier-custom-icon" />
-        ) : info.icon === 'cloudflare' ? (
+        {info.icon === 'cloudflare' ? (
           <CloudFlareIcon size={24} className="tier-custom-icon" />
         ) : info.icon === 'cloud-gpu' ? (
           <CloudGpuIcon size={24} className="tier-custom-icon" />

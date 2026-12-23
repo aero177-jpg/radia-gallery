@@ -2,10 +2,8 @@
  * Asset Cache Module
  *
  * Persists cached asset blobs in IndexedDB and tracks per-collection cache manifests.
- * This cache is name-based (file name only) and independent from preview storage.
+ * Blobs are keyed by collection and file name, independent from preview storage.
  */
-
-import { loadFileSettings, saveFileSettings } from '../fileStorage.js';
 
 const DB_NAME = 'radia-gallery-asset-cache';
 const DB_VERSION = 1;
@@ -76,41 +74,85 @@ const buildEmptyManifest = (sourceId, sourceName = '', sourceType = '') => {
   };
 };
 
-export const loadCachedAssetBlob = async (fileName) => {
-  if (!fileName) return null;
+const readAll = async (storeName, method) => {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction([storeName], 'readonly').objectStore(storeName)[method]();
+    request.onsuccess = () => resolve(request.result || []);
+    request.onerror = () => reject(new Error(`Failed to read ${storeName}`));
+  });
+};
+
+const readBlobRecord = async (key) => {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction([ASSET_STORE], 'readonly').objectStore(ASSET_STORE).get(key);
+    request.onsuccess = () => resolve(request.result || null);
+    request.onerror = () => reject(new Error(`Failed to load cached asset: ${key}`));
+  });
+};
+
+/** Collections often use the same file names, so records are keyed by both. */
+const makeBlobKey = (sourceId, fileName) => `${sourceId}/${fileName}`;
+
+// Older versions keyed records by file name alone. Such a record belongs to a collection
+// when only that collection lists the file. App storage may always use it, because the
+// record is the only copy; cloud collections download again instead.
+const findLegacyOwners = (manifests, fileName) => manifests
+  .filter((manifest) => (manifest?.assets || []).some((asset) => asset?.name === fileName));
+
+const canUseLegacyRecord = (manifests, sourceId, fileName) => {
+  const owners = findLegacyOwners(manifests, fileName);
+  const own = owners.find((manifest) => manifest.sourceId === sourceId);
+  return Boolean(own) && (owners.length === 1 || own.sourceType === 'app-storage');
+};
+
+export const loadCachedAssetBlob = async (sourceId, fileName) => {
+  if (!sourceId || !fileName) return null;
   try {
-    const db = await openDatabase();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction([ASSET_STORE], 'readonly');
-      const store = tx.objectStore(ASSET_STORE);
-      const request = store.get(fileName);
-      request.onsuccess = () => resolve(request.result || null);
-      request.onerror = () => reject(new Error(`Failed to load cached asset: ${fileName}`));
-    });
+    const record = await readBlobRecord(makeBlobKey(sourceId, fileName));
+    if (record) return record;
+
+    const legacy = await readBlobRecord(fileName);
+    if (!legacy) return null;
+    return canUseLegacyRecord(await readAll(MANIFEST_STORE, 'getAll'), sourceId, fileName) ? legacy : null;
   } catch (err) {
     console.warn('[AssetCache] Failed to load cached asset', err);
     return null;
   }
 };
 
-const hasCachedAsset = async (fileName) => {
-  const record = await loadCachedAssetBlob(fileName);
-  return !!record?.blob;
-};
-
-export const loadCachedAssetFile = async (fileName) => {
-  const record = await loadCachedAssetBlob(fileName);
+export const loadCachedAssetFile = async (sourceId, fileName) => {
+  const record = await loadCachedAssetBlob(sourceId, fileName);
   if (!record?.blob) return null;
   const type = record.blob.type || 'application/octet-stream';
   return new File([record.blob], fileName, { type });
 };
 
-export const saveCachedAssetBlob = async (fileName, blob, metadata = {}) => {
-  if (!fileName || !blob) return false;
+/** File names of this collection that can be opened offline. */
+export const listCachedAssetNames = async (sourceId) => {
+  try {
+    const [keys, manifests] = await Promise.all([
+      readAll(ASSET_STORE, 'getAllKeys'),
+      readAll(MANIFEST_STORE, 'getAll'),
+    ]);
+    const stored = new Set(keys);
+    const own = manifests.find((manifest) => manifest.sourceId === sourceId);
+    const names = (own?.assets || []).map((asset) => asset?.name).filter(Boolean);
+    return new Set(names.filter((name) => stored.has(makeBlobKey(sourceId, name))
+      || (stored.has(name) && canUseLegacyRecord(manifests, sourceId, name))));
+  } catch (err) {
+    console.warn('[AssetCache] Failed to list cached assets', err);
+    return new Set();
+  }
+};
+
+export const saveCachedAssetBlob = async (sourceId, fileName, blob, metadata = {}) => {
+  if (!sourceId || !fileName || !blob) return false;
   try {
     const db = await openDatabase();
     const record = {
-      fileName,
+      fileName: makeBlobKey(sourceId, fileName),
       blob,
       size: metadata.size ?? blob.size ?? null,
       type: metadata.type ?? blob.type ?? null,
@@ -130,16 +172,22 @@ export const saveCachedAssetBlob = async (fileName, blob, metadata = {}) => {
   }
 };
 
-export const deleteCachedAssetBlob = async (fileName) => {
-  if (!fileName) return false;
+export const deleteCachedAssetBlob = async (sourceId, fileName) => {
+  if (!sourceId || !fileName) return false;
   try {
+    const owners = findLegacyOwners(await readAll(MANIFEST_STORE, 'getAll'), fileName);
+    const neededByAppStorage = owners
+      .some((manifest) => manifest.sourceId !== sourceId && manifest.sourceType === 'app-storage');
+    const ownsLegacy = owners.some((manifest) => manifest.sourceId === sourceId);
+
     const db = await openDatabase();
     return new Promise((resolve, reject) => {
       const tx = db.transaction([ASSET_STORE], 'readwrite');
       const store = tx.objectStore(ASSET_STORE);
-      const request = store.delete(fileName);
-      request.onsuccess = () => resolve(true);
-      request.onerror = () => reject(new Error(`Failed to delete cached asset: ${fileName}`));
+      store.delete(makeBlobKey(sourceId, fileName));
+      if (ownsLegacy && !neededByAppStorage) store.delete(fileName);
+      tx.oncomplete = () => resolve(true);
+      tx.onabort = () => reject(new Error(`Failed to delete cached asset: ${fileName}`));
     });
   } catch (err) {
     console.warn('[AssetCache] Failed to delete cached asset', err);
@@ -276,10 +324,9 @@ export const cacheCollectionAssets = async (source, assets, options = {}) => {
     }
 
     try {
-      const existing = await loadCachedAssetBlob(fileName);
+      const existing = await loadCachedAssetBlob(source.id, fileName);
       if (existing?.blob) {
         skipped += 1;
-        await saveFileSettings(fileName, { isCached: true });
         if (onProgress) onProgress({ cached, skipped, failed, total });
         continue;
       }
@@ -291,8 +338,7 @@ export const cacheCollectionAssets = async (source, assets, options = {}) => {
         continue;
       }
 
-      await saveCachedAssetBlob(fileName, file, { size: file.size, type: file.type });
-      await saveFileSettings(fileName, { isCached: true });
+      await saveCachedAssetBlob(source.id, fileName, file, { size: file.size, type: file.type });
       cached += 1;
     } catch (err) {
       console.warn('[AssetCache] Failed to cache asset', fileName, err);
@@ -327,7 +373,7 @@ export const syncCollectionCache = async (source, remoteAssets) => {
     if (!fileName) continue;
 
     const alreadyInManifest = cachedNames.has(fileName);
-    const existing = await loadCachedAssetBlob(fileName);
+    const existing = await loadCachedAssetBlob(source.id, fileName);
     if (alreadyInManifest && existing?.blob) {
       skipped += 1;
       continue;
@@ -339,8 +385,7 @@ export const syncCollectionCache = async (source, remoteAssets) => {
         failed += 1;
         continue;
       }
-      await saveCachedAssetBlob(fileName, file, { size: file.size, type: file.type });
-      await saveFileSettings(fileName, { isCached: true });
+      await saveCachedAssetBlob(source.id, fileName, file, { size: file.size, type: file.type });
       cached += 1;
       if (!alreadyInManifest) {
         cachedNames.add(fileName);
@@ -368,9 +413,8 @@ export const clearCollectionCache = async (sourceId) => {
   for (const asset of manifest.assets || []) {
     const fileName = asset?.name;
     if (!fileName) continue;
-    const removedOk = await deleteCachedAssetBlob(fileName);
+    const removedOk = await deleteCachedAssetBlob(sourceId, fileName);
     if (removedOk) removed += 1;
-    await saveFileSettings(fileName, { isCached: false });
   }
 
   if (manifest?.removed?.length) {
@@ -421,14 +465,6 @@ export const clearAllAssetCache = async () => {
   try {
     const db = await openDatabase();
 
-    const cachedFileNames = await new Promise((resolve, reject) => {
-      const tx = db.transaction([ASSET_STORE], 'readonly');
-      const store = tx.objectStore(ASSET_STORE);
-      const request = store.getAllKeys();
-      request.onsuccess = () => resolve(Array.isArray(request.result) ? request.result : []);
-      request.onerror = () => reject(new Error('Failed to list asset cache keys'));
-    });
-
     const counts = await Promise.all([
       new Promise((resolve, reject) => {
         const tx = db.transaction([ASSET_STORE], 'readonly');
@@ -462,13 +498,6 @@ export const clearAllAssetCache = async () => {
         request.onerror = () => reject(new Error('Failed to clear asset cache manifests'));
       }),
     ]);
-
-    for (const fileName of cachedFileNames) {
-      if (!fileName) continue;
-      const existingSettings = await loadFileSettings(fileName);
-      if (!existingSettings) continue;
-      await saveFileSettings(fileName, { isCached: false });
-    }
 
     return {
       assetBlobsCleared: counts[0],

@@ -1,12 +1,12 @@
 /**
  * Storage Source Types & Interfaces
  * 
- * Defines the unified abstraction for all asset sources (local folders, URLs, Supabase).
+ * Defines the unified abstraction for all asset sources (local folders, URLs, R2).
  * Each adapter must implement the AssetSource interface to work with the render pipeline.
  */
 
 /**
- * @typedef {'local-folder' | 'public-url' | 'supabase-storage' | 'app-storage' | 'r2-bucket'} SourceType
+ * @typedef {'local-folder' | 'public-url' | 'app-storage' | 'r2-bucket'} SourceType
  */
 
 /**
@@ -41,16 +41,6 @@
  * @property {string} baseUrl - Base URL for assets
  * @property {string} [manifestUrl] - Optional manifest.json URL
  * @property {string[]} [assetPaths] - Direct list of asset paths (if no manifest)
- */
-
-/**
- * @typedef {Object} SupabaseStorageConfig
- * @property {string} supabaseUrl - Supabase project URL
- * @property {string} anonKey - Supabase anon/public key
- * @property {string} bucket - Supabase Storage bucket name
- * @property {string} collectionId - Collection identifier under collections/{collectionId}
- * @property {string} [collectionName] - Display name for the collection
- * @property {boolean} hasManifest - Whether manifest.json exists
  */
 
 /**
@@ -103,7 +93,7 @@
  */
 
 /**
- * Required Supabase layout (manifest-first):
+ * Required cloud collection layout (manifest-first):
  * {bucket}/
  * └── collections/{collectionId}/
  *     ├── manifest.json          // source of truth
@@ -150,14 +140,6 @@ export const SOURCE_TIERS = {
     benefits: ['Runs fully offline', 'No re-authorization required', 'Private to the app'],
     requirements: [],
     icon: 'database',
-  },
-  'supabase-storage': {
-    tier: 2,
-    label: 'Supabase Storage',
-    description: 'Cloud-hosted storage. User-friendly setup.',
-    benefits: ['Cross-device via manifest.json', 'Uploads stay in your bucket', 'Free-tier friendly'],
-    requirements: ['Supabase project URL', 'Anon/public key', 'Public bucket access'],
-    icon: 'supabase',
   },
   'r2-bucket': {
     tier: 2,

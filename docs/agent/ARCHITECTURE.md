@@ -10,11 +10,12 @@ Baseline: commit `7a7395b`, 2026-11-08. Line numbers drift, so search by symbol.
 | Viewer UI, input, keyboard movement | `src/components/Viewer.jsx`, `CameraControls.jsx` |
 | Load and transition orchestration | `src/fileLoader.js` (largest logic file) |
 | Splat cache and mesh creation | `src/splatManager.js`, `src/formats/` |
+| Downloaded file buffer around the current slide | `src/assetBuffer.js` |
 | Slideshow timing | `src/slideshowController.js`, `slideshowTransitionState.js`, `slideConfig.js` |
 | Camera animation | `cameraAnimations.js`, `continuousAnimations.js`, `customAnimations.js`, `autoOrbit.js`, `cameraUtils.js` |
 | Immersive (gyro) and VR | `immersiveMode.js`, `vrMode.js`, `components/VrOverlay.jsx` |
 | State | `store.js` (Zustand, about 196 keys), `fileStorage.js`, `customMetadata.js` |
-| Storage | `src/storage/` (`AssetSource` base; LocalFolder, PublicUrl, Supabase, R2, AppStorage) |
+| Storage | `src/storage/` (`AssetSource` base; LocalFolder, PublicUrl, R2, AppStorage) |
 | Cloud GPU | `testSharpCloud.js`, `utils/modalEndpoints.js`, `components/CloudGpuForm.jsx`, `components/useCollectionUploadFlow.js` |
 | Embed | `embed.html`, `main-embed.jsx`, `src/embed/`, `components/EmbedApp.jsx` |
 
@@ -55,6 +56,9 @@ How that maps to code today:
 - Regular slide tweens are eased: `power2.in` out, `power2.out` in. Continuous tweens use `ease: "none"` (constant speed); `power2.inOut` is only on their glide variants.
 - Canvas fade-in is 0.6 s with 0.2 s delay; glow fade-in is 0.6 s with 0.3 s delay (`style.css`). The camera tween has its own 0.12 s delay in JS. These are separate clocks and are not synchronized.
 - Neighbours: `collectNeighborAssets` picks prev and next (wrapping), and the cache keeps exactly {current, prev, next}. Preloading the newly needed neighbour starts unawaited right at the swap, just before slide-in, so it overlaps the visible fade-in.
+- Downloads are a separate, wider tier. `assetBuffer.js` keeps the raw files of the current slide plus `assetBufferSize` different files on each side (default 3, "Preload buffer" in debug settings). After a swap it drops files outside that window, then downloads one at a time, next slides first, and stops past 512 MB. Local folders and app storage are not fetched ahead. Loaded files are not stored on `asset.file`; use `getAssetFile` or `getBufferedAssetFile`.
+- Call `beginAssetListChange()` before replacing or clearing the asset list. It cancels transitions, empties the buffer and bumps `assetListGeneration`, which async work on the old list must recheck after every `await`.
+- The navigation lock has an owner id. Release it with `unlockNavigation(lockId)`, so a cancelled navigation cannot release a newer one's lock.
 
 ## Camera ownership
 
@@ -79,10 +83,10 @@ No arbiter. Convention only: module handles, `cancelX()` calls, and `controls.en
 
 ## Storage and persistence
 
-- IndexedDB: `radia-gallery-sources`, `radia-gallery-storage`, `radia-gallery-asset-cache`.
-- localStorage: UI prefs, R2/Supabase/Cloud GPU settings, vault metadata.
-- Collections are manifest-first on Supabase/R2. `/<slug>` routes only match sources already registered in that browser.
-- Google Drive sync (`src/sync/`, optional, web build only so far): one JSON file in Drive's hidden `appDataFolder` holds the R2, Supabase and Cloud GPU settings plus cloud collections. `mergeSync.js` does a three-way merge against fingerprints of the last sync. Synced keys are not vault-encrypted. Clearing local data disconnects sync first, so it never empties the Drive copy. A native build must supply its own sign-in through `setTokenProvider`.
+- IndexedDB: `radia-gallery-sources`, `radia-gallery-storage`, `radia-gallery-asset-cache`. Offline copies are keyed `sourceId/fileName`; records from older versions use the file name alone and are only used when their owner is clear. File settings, keyframes and previews are still keyed by file name (see KNOWN_ISSUES).
+- localStorage: UI prefs, R2/Cloud GPU settings, vault metadata.
+- Collections are manifest-first on R2. `/<slug>` routes only match sources already registered in that browser.
+- Google Drive sync (`src/sync/`, optional, web build only so far): one JSON file in Drive's hidden `appDataFolder` holds the R2 and Cloud GPU settings plus cloud collections. `mergeSync.js` does a three-way merge against fingerprints of the last sync. Synced keys are not vault-encrypted. Clearing local data disconnects sync first, so it never empties the Drive copy. A native build must supply its own sign-in through `setTokenProvider`.
 - Vault: PBKDF2 with AES-GCM, optional. Without it R2 secrets are plaintext in source config.
 - Cloud GPU: `https://<username>--ml-sharp-optimized-api.modal.run/<route>`, with `X-API-KEY`. `accessString` sends storage credentials to the GPU endpoint.
 

@@ -3,7 +3,7 @@
  * from this device's last sync. Pure functions, no storage or network.
  */
 
-export const SETTINGS_KEYS = ['r2', 'cloudGpu', 'supabase'];
+export const SETTINGS_KEYS = ['r2', 'cloudGpu'];
 
 const canonicalize = (value) => {
   if (Array.isArray(value)) return value.map(canonicalize);
@@ -28,7 +28,7 @@ const fingerprintSource = ({ lastAccessed, ...source }) => {
   return fingerprint({ ...source, isDefault: Boolean(source.isDefault), config });
 };
 
-/** @param {{ r2, cloudGpu, supabase, sources: Object[] }} data */
+/** @param {{ r2, cloudGpu, sources: Object[] }} data */
 export const fingerprintData = async (data) => {
   const result = { sources: {} };
   for (const key of SETTINGS_KEYS) {
@@ -42,9 +42,9 @@ export const fingerprintData = async (data) => {
 
 /** Two devices give the same bucket collection different ids; this matches them. */
 const sourceIdentity = ({ type, config = {} }) => {
-  if (type !== 'r2-bucket' && type !== 'supabase-storage') return null;
+  if (type !== 'r2-bucket') return null;
   if (!config.bucket || !config.collectionId) return null;
-  return JSON.stringify([type, config.accountId || config.supabaseUrl || '', config.bucket, config.collectionId]);
+  return JSON.stringify([type, config.accountId || '', config.bucket, config.collectionId]);
 };
 
 /** Local edits, additions and removals since the last sync. */

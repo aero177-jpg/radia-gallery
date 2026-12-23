@@ -20,8 +20,7 @@ Baseline: commit `7a7395b`, 2026-11-08.
 ## Reported by agents, verify first
 
 - `retainOnlySplats` iterates only `cache`. An in-flight load for a dropped neighbour can still `cache.set` when it resolves, and superseded loads keep running.
-- `batchPreview.js` never calls retain or reset, so batch runs can accumulate splats in memory.
-- `batchPreview.js` compares `id === asset.id` while the loader uses `activeCacheKey`, which differs for view instances.
+- File settings, keyframes and previews are keyed by file name, so two collections with the same file name share them. Rekeying also affects transfer bundles and Drive sync.
 - `assetCache.js` has no size budget or LRU.
 - Warmup and capture timing is counted in frames, so it depends on refresh rate.
 - Hard-coded timers: 500 ms metadata panel, 400 ms slide-in cleanup, 1200 ms object URL revoke.
