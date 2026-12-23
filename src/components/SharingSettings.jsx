@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'preact/hooks';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronDown, faQuestion } from '@fortawesome/free-solid-svg-icons';
 import { useStore } from '../store.js';
+import { getBufferedAssetFile } from '../assetBuffer.js';
 import { formatBytes } from '../previewManager.js';
 import { getSource, isSourceAsset, loadAssetFile } from '../storage/index.js';
 import { zipSync } from 'fflate';
@@ -63,9 +64,8 @@ function SharingSettings() {
 
   const handleExportCurrentAsset = useCallback(async () => {
     if (!currentAsset) throw new Error('No current asset available');
-    const file = currentAsset.file
-      ? currentAsset.file
-      : (isSourceAsset(currentAsset) ? await loadAssetFile(currentAsset) : null);
+    const file = getBufferedAssetFile(currentAsset)
+      || (isSourceAsset(currentAsset) ? await loadAssetFile(currentAsset) : null);
 
     if (!file) throw new Error('Unable to load current asset file');
     await downloadBlobToDevice(file, file.name || sanitizeFileName(currentAsset.name || 'asset'));
@@ -98,9 +98,8 @@ function SharingSettings() {
       for (let i = 0; i < totalAssets; i += 1) {
         const asset = assets[i];
         emitDownloadProgress(i + 1);
-        const assetFile = asset?.file
-          ? asset.file
-          : (isSourceAsset(asset) ? await loadAssetFile(asset) : null);
+        const assetFile = getBufferedAssetFile(asset)
+          || (isSourceAsset(asset) ? await loadAssetFile(asset) : null);
 
         if (!assetFile) {
           throw new Error(`Unable to load asset: ${asset?.name || `#${i + 1}`}`);

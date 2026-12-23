@@ -177,7 +177,6 @@ function ControlsModal({ isOpen, onClose, defaultOpenSubsections = [] }) {
               <ul>
                 <li><strong>None:</strong> Files are added for session storage only. This is the default if you just drag and drop files in, and is a good option for quick viewing of a few files, but files will need to be re-added each session and can't be added from mobile.</li>
                 <li><strong>Local folder:</strong> This allows you to select a folder on your device to use as a collection. Files added to this folder will be added to the viewer, and files deleted from this folder will be removed from the viewer. This is a good option for desktop users who want to manage files locally. This must be given access for each new session.</li>
-                <li><strong>Supabase:</strong> This is easy to setup, and requires only an API key and URL. When you set up policies, if you add "delete" this app can delete locally and in your storage. This solution has a smaller free tier storage, and charges for bandwith after 5gb a month. It does not require payment info to setup.</li>
                 <li><strong>Cloudflare R2:</strong> This is a bit more complex to set up, and requires access key, Account ID, and secret key, but has a much larger free tier storage and bandwidth, and is a great option for large collections. Cloudflare requires payment info to sign up, but does not charge for bandwidth under their free tier.</li>
                 <li><strong>URL List:</strong> This is a read-only option where you can input a list of public URLs to .sog or .ply files. This is a good option for sharing collections, but does not support adding or deleting files from the viewer.</li>
               </ul>
@@ -209,7 +208,7 @@ function ControlsModal({ isOpen, onClose, defaultOpenSubsections = [] }) {
                 >
                   modal.com
                 </a>{' '} using their free tier. It connects to this viewer for seamless uploads and processing.
-                 If you are in a supabase or r2 collection, the results will be send to your storage and automatically added to the viewer. Otherwise, the files will be downloaded to your device to manually be added. 
+                 If you are in an R2 collection, the results will be send to your storage and automatically added to the viewer. Otherwise, the files will be downloaded to your device to manually be added. 
                  <br/><br/>If you are in a temporary collection, your downloaded files will be removed when you exit, be sure to go to advanced settings and click "Export scenes".
               </p>
 
@@ -254,7 +253,7 @@ function ControlsModal({ isOpen, onClose, defaultOpenSubsections = [] }) {
             </Section>
             <Section title="Collections" isOpen={isSubsectionOpen('troubleshooting.collections')}>
               <ul>
-                <li><strong>Files not appearing:</strong> If using a connected cloud storage, make sure you have the correct permissions set up. For Supabase, you can set up a policy with "select" permissions for the relevant table. For R2, make sure your access key and secret key are correct, and be sure to add a CORS policy under "settings".</li>
+                <li><strong>Files not appearing:</strong> If using a connected cloud storage, make sure you have the correct permissions set up. For R2, make sure your access key and secret key are correct, and be sure to add a CORS policy under "settings".</li>
               </ul>
             </Section>
 

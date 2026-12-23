@@ -24,12 +24,6 @@ const getEmptyCopy = (source) => {
         description: 'Add files to this offline collection to start viewing.',
         actionLabel: 'Add files',
       };
-    case 'supabase-storage':
-      return {
-        title: `${name} is empty`,
-        description: 'Upload files to this Supabase collection to start viewing.',
-        actionLabel: 'Add files',
-      };
     case 'public-url':
       return {
         title: `${name} is empty`,

@@ -2,10 +2,13 @@ import { useStore } from '../store.js';
 import { resetSplatManager } from '../splatManager.js';
 import { clearBackground } from '../backgroundManager.js';
 import { requestRender, setCurrentMesh, setOriginalImageAspect } from '../viewer.js';
-import { resize } from '../fileLoader.js';
+import { beginAssetListChange, resize } from '../fileLoader.js';
 
 export const resetLandingView = ({ setHasDefaultSource, setLandingVisible, statusMessage } = {}) => {
   const state = useStore.getState();
+
+  // A load still running would otherwise put its splat on the landing page.
+  beginAssetListChange();
 
   state.clearActiveSource();
   state.setAssets([]);

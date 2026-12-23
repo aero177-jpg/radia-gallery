@@ -36,12 +36,6 @@ export {
 } from './PublicUrlSource.js';
 
 export {
-  SupabaseStorageSource,
-  createSupabaseStorageSource,
-  restoreSupabaseStorageSource,
-} from './SupabaseStorageSource.js';
-
-export {
   R2BucketSource,
   createR2BucketSource,
   restoreR2BucketSource,
@@ -51,7 +45,6 @@ export {
 import { restoreLocalFolderSource as _restoreLocalFolderSource } from './LocalFolderSource.js';
 import { restoreAppStorageSource as _restoreAppStorageSource } from './AppStorageSource.js';
 import { restorePublicUrlSource as _restorePublicUrlSource } from './PublicUrlSource.js';
-import { restoreSupabaseStorageSource as _restoreSupabaseStorageSource } from './SupabaseStorageSource.js';
 import { restoreR2BucketSource as _restoreR2BucketSource } from './R2BucketSource.js';
 import { createPublicUrlSource as _createPublicUrlSource } from './PublicUrlSource.js';
 
@@ -93,6 +86,7 @@ export {
 export {
   loadCachedAssetBlob,
   loadCachedAssetFile,
+  listCachedAssetNames,
   saveCachedAssetBlob,
   deleteCachedAssetBlob,
   loadCollectionManifest,
@@ -123,12 +117,10 @@ export const restoreSource = (config) => {
       return _restoreAppStorageSource(config);
     case 'public-url':
       return _restorePublicUrlSource(config);
-    case 'supabase-storage':
-      return _restoreSupabaseStorageSource(config);
     case 'r2-bucket':
       return _restoreR2BucketSource(config);
     default:
-      console.warn(`Unknown source type: ${config.type}`);
+      console.warn(`Unsupported source type: ${config.type}`);
       return null;
   }
 };
@@ -140,7 +132,7 @@ export const restoreSource = (config) => {
  */
 export const initializeSources = async () => {
   const configs = await _loadAllSources();
-  console.log('[Storage] Found persisted configs:', configs);
+  console.log('[Storage] Found persisted configs:', configs.length);
   const sources = [];
 
   for (const config of configs) {

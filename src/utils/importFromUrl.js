@@ -147,46 +147,45 @@ export const fetchRemoteBundle = async (url, { maxBytes = DEFAULT_MAX_BYTES } = 
 };
 
 /**
- * Full pipeline: validate URL → fetch → validate ZIP → import.
- * Returns { manifest, summary } on success, throws on failure.
+ * Validate the URL, fetch it and check the bundle, without changing anything.
+ * Returns the manifest and `run(options)`, which does the import.
  */
-export const importBundleFromUrl = async (url, { maxBytes = DEFAULT_MAX_BYTES } = {}) => {
-  // 1. Validate URL
+export const fetchBundleFromUrl = async (url, { maxBytes = DEFAULT_MAX_BYTES } = {}) => {
   const urlCheck = validateImportUrl(url);
   if (!urlCheck.valid) {
     throw new Error(urlCheck.error);
   }
 
-  // 2. Fetch the bundle
   const buffer = await fetchRemoteBundle(url, { maxBytes });
 
-  // 3. Try JSON-only import first (lightweight, no preview blobs)
   let parsedJson = null;
   try {
-    const text = new TextDecoder().decode(buffer);
-    parsedJson = JSON.parse(text);
+    parsedJson = JSON.parse(new TextDecoder().decode(buffer));
   } catch {
-    // Not valid JSON — fall through to ZIP handling
+    // Not JSON, so it should be a ZIP
   }
 
   if (parsedJson !== null) {
-    // Commit to JSON path — don't fall back to ZIP for valid JSON
     const manifest = extractTransferManifestFromPayload(parsedJson);
     if (!manifest) {
       throw new Error('Invalid JSON bundle: no Radia transfer manifest found');
     }
-    return importTransferManifest(manifest);
+    return { manifest, hasPreviews: false, run: (options) => importTransferManifest(manifest, options) };
   }
 
-  // 4. Pre-validate as ZIP before committing to import
   const validation = validateTransferBundle(buffer);
   if (!validation.valid) {
     throw new Error(validation.error);
   }
-
-  // 5. Import as ZIP
-  return importTransferBundleFromBuffer(buffer);
+  return {
+    manifest: validation.manifest,
+    hasPreviews: true,
+    run: (options) => importTransferBundleFromBuffer(buffer, options),
+  };
 };
+
+/** Fetch and import in one step, for an import the user started from inside the app. */
+export const importBundleFromUrl = async (url, options = {}) => (await fetchBundleFromUrl(url, options)).run();
 
 /**
  * Build a shareable import URL from a remote ZIP location.

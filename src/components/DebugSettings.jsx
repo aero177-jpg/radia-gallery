@@ -38,12 +38,26 @@ function DebugSettings() {
   const setDisableTransparentUi = useStore((state) => state.setDisableTransparentUi);
   const debugFpsLimitEnabled = useStore((state) => state.debugFpsLimitEnabled);
   const setDebugFpsLimitEnabled = useStore((state) => state.setDebugFpsLimitEnabled);
+  const debugFrameGateEnabled = useStore((state) => state.debugFrameGateEnabled);
+  const setDebugFrameGateEnabled = useStore((state) => state.setDebugFrameGateEnabled);
+  const debugSplatBatchingEnabled = useStore((state) => state.debugSplatBatchingEnabled);
+  const setDebugSplatBatchingEnabled = useStore((state) => state.setDebugSplatBatchingEnabled);
+  const debugCpuDepthSortEnabled = useStore((state) => state.debugCpuDepthSortEnabled);
+  const setDebugCpuDepthSortEnabled = useStore((state) => state.setDebugCpuDepthSortEnabled);
+  const debugRareGlErrorChecksEnabled = useStore((state) => state.debugRareGlErrorChecksEnabled);
+  const setDebugRareGlErrorChecksEnabled = useStore((state) => state.setDebugRareGlErrorChecksEnabled);
+  const debugFastCameraSetupEnabled = useStore((state) => state.debugFastCameraSetupEnabled);
+  const setDebugFastCameraSetupEnabled = useStore((state) => state.setDebugFastCameraSetupEnabled);
+  const debugSteppedFadesEnabled = useStore((state) => state.debugSteppedFadesEnabled);
+  const setDebugSteppedFadesEnabled = useStore((state) => state.setDebugSteppedFadesEnabled);
   const debugSparkMaxStdDev = useStore((state) => state.debugSparkMaxStdDev);
   const setDebugSparkMaxStdDev = useStore((state) => state.setDebugSparkMaxStdDev);
   const debugRuntimeLodEnabled = useStore((state) => state.debugRuntimeLodEnabled);
   const setDebugRuntimeLodEnabled = useStore((state) => state.setDebugRuntimeLodEnabled);
   const loadingInfoEnabled = useStore((state) => state.loadingInfoEnabled);
   const setLoadingInfoEnabled = useStore((state) => state.setLoadingInfoEnabled);
+  const assetBufferSize = useStore((state) => state.assetBufferSize);
+  const setAssetBufferSize = useStore((state) => state.setAssetBufferSize);
   const debugSplatShLevel = useStore((state) => state.debugSplatShLevel);
   const setDebugSplatShLevel = useStore((state) => state.setDebugSplatShLevel);
   const debugLodSplatCount = useStore((state) => state.debugLodSplatCount);
@@ -287,7 +301,7 @@ function DebugSettings() {
   const FAKE_PER_FILE_MS = 10000;
   // Steps: 0=off, 1=upload, 2=timer running (warmup→processing), 3=checkpoint step1,
   //        4=checkpoint step2, 5=checkpoint step3 (done→transferring), 6=error, 7=off
-  const DEBUG_ERROR_DETAIL = `Request URL\nhttps://aero177-jpg--ml-sharp-optimized-process-image.modal.run/\nRequest Method\nPOST\nStatus Code\n400 Bad Request detail\n: \"storageTarget=r2 requires: accessString with s3Endpoint, s3AccessKeyId, s3SecretAccessKey, s3Bucket\"`;
+  const DEBUG_ERROR_DETAIL = `Request URL\nhttps://aero177-jpg--ml-sharp-optimized-api.modal.run/process\nRequest Method\nPOST\nStatus Code\n400 Bad Request detail\n: \"storageTarget=r2 requires: accessString with s3Endpoint, s3AccessKeyId, s3SecretAccessKey, s3Bucket\"`;
   const stopDebugTimer = useCallback(() => {
     if (debugTimerRef.current) {
       clearInterval(debugTimerRef.current);
@@ -501,6 +515,21 @@ function DebugSettings() {
         </div>
 
         <div class="control-row">
+          <span class="control-label" title="Splat files kept downloaded before and after the one on screen">Preload buffer</span>
+          <div class="control-track">
+            <input
+              type="range"
+              min="1"
+              max="10"
+              step="1"
+              value={assetBufferSize}
+              onInput={(e) => setAssetBufferSize(e.target.value)}
+            />
+            <span class="control-value">±{assetBufferSize}</span>
+          </div>
+        </div>
+
+        <div class="control-row">
           <span class="control-label">Side-by-side stereo</span>
           <label class="switch">
             <input
@@ -684,6 +713,78 @@ function DebugSettings() {
               type="checkbox"
               checked={debugFpsLimitEnabled}
               onChange={handleFpsLimitToggle}
+            />
+            <span class="switch-track" aria-hidden="true" />
+          </label>
+        </div>
+
+        <div class="control-row">
+          <span class="control-label">Frame gate (experimental)</span>
+          <label class="switch">
+            <input
+              type="checkbox"
+              checked={debugFrameGateEnabled}
+              onChange={(e) => setDebugFrameGateEnabled(e.target.checked)}
+            />
+            <span class="switch-track" aria-hidden="true" />
+          </label>
+        </div>
+
+        <div class="control-row">
+          <span class="control-label">Batched drawing (experimental)</span>
+          <label class="switch">
+            <input
+              type="checkbox"
+              checked={debugSplatBatchingEnabled}
+              onChange={(e) => setDebugSplatBatchingEnabled(e.target.checked)}
+            />
+            <span class="switch-track" aria-hidden="true" />
+          </label>
+        </div>
+
+        <div class="control-row">
+          <span class="control-label">Sort without GPU readback (experimental)</span>
+          <label class="switch">
+            <input
+              type="checkbox"
+              checked={debugCpuDepthSortEnabled}
+              onChange={(e) => setDebugCpuDepthSortEnabled(e.target.checked)}
+            />
+            <span class="switch-track" aria-hidden="true" />
+          </label>
+        </div>
+
+        <div class="control-row">
+          <span class="control-label">Rare GL error checks (experimental)</span>
+          <label class="switch">
+            <input
+              type="checkbox"
+              checked={debugRareGlErrorChecksEnabled}
+              onChange={(e) => setDebugRareGlErrorChecksEnabled(e.target.checked)}
+            />
+            <span class="switch-track" aria-hidden="true" />
+          </label>
+        </div>
+
+        <div class="control-row">
+          <span class="control-label">Fast camera setup (experimental)</span>
+          <label class="switch">
+            <input
+              type="checkbox"
+              checked={debugFastCameraSetupEnabled}
+              onChange={(e) => setDebugFastCameraSetupEnabled(e.target.checked)}
+            />
+            <span class="switch-track" aria-hidden="true" />
+          </label>
+        </div>
+
+        <div class="control-row">
+          <span class="control-label">Stepped fades (experimental)</span>
+          <label class="switch">
+            <input
+              type="checkbox"
+              checked={debugSteppedFadesEnabled}
+              onChange={(e) => setDebugSteppedFadesEnabled(e.target.checked)}
             />
             <span class="switch-track" aria-hidden="true" />
           </label>

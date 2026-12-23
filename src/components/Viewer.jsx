@@ -28,7 +28,7 @@ import { handleAutoOrbitInputEnd, handleAutoOrbitInputStart, scheduleAutoOrbit, 
 import { normalizeAutoOrbitSettings } from '../autoOrbitConfig';
 import { startSlideshow, stopSlideshow, isSlideshowPaused } from '../slideshowController';
 import { isImmersiveModeActive, pauseImmersiveMode, resumeImmersiveMode } from '../immersiveMode';
-import { loadFromStorageSource, loadNextAsset, loadPrevAsset, resize } from '../fileLoader';
+import { loadAssetByIndex, loadFromStorageSource, loadNextAsset, loadPrevAsset, resize } from '../fileLoader';
 import { resetSplatManager } from '../splatManager';
 import { clearBackground } from '../backgroundManager';
 import { getSource } from '../storage/index.js';
@@ -90,6 +90,7 @@ function Viewer({ viewerReady, dropOverlay, startEmptyOnInitialCollectionRoute =
   const status = useStore((state) => state.status);
   const loadingInfoEnabled = useStore((state) => state.loadingInfoEnabled);
   const loadingProgress = useStore((state) => state.loadingProgress);
+  const loadError = useStore((state) => state.loadError);
   const debugRuntimeLodEnabled = useStore((state) => state.debugRuntimeLodEnabled);
   const assets = useStore((state) => state.assets);
   const currentAssetIndex = useStore((state) => state.currentAssetIndex);
@@ -363,7 +364,7 @@ function Viewer({ viewerReady, dropOverlay, startEmptyOnInitialCollectionRoute =
 
     setShowSlowLoadingNotice(false);
 
-    if (slideshowPlaying) return;
+    if (slideshowPlaying || loadError) return;
 
     const targetMeshId = currentAsset?.cacheKey || currentAsset?.baseAssetId || currentAsset?.id || null;
     const waitingForFirstAsset = Boolean(activeSourceId) && assets.length === 0;
@@ -396,7 +397,7 @@ function Viewer({ viewerReady, dropOverlay, startEmptyOnInitialCollectionRoute =
         slowLoadingTimeoutRef.current = null;
       }
     };
-  }, [activeSourceId, assets.length, currentAsset?.id, currentAsset?.cacheKey, currentAsset?.baseAssetId, currentMeshAssetId, isLoading, showEmptyState, requiresR2Unlock, slideshowPlaying]);
+  }, [activeSourceId, assets.length, currentAsset?.id, currentAsset?.cacheKey, currentAsset?.baseAssetId, currentMeshAssetId, isLoading, showEmptyState, requiresR2Unlock, slideshowPlaying, loadError]);
 
 
   /**
@@ -1064,7 +1065,7 @@ function Viewer({ viewerReady, dropOverlay, startEmptyOnInitialCollectionRoute =
 
   return (
     <div class={`viewer-shell ${expandedViewer ? 'is-expanded' : ''}`} ref={viewerRef}>
-      <div id="viewer" class={`viewer ${debugLoadingMode ? 'loading' : ''} ${showEmptyState ? 'is-empty' : ''} ${hideForInitialCollectionLoad && !showEmptyState ? 'initial-collection-empty' : ''} ${expandedViewer ? 'is-expanded' : ''} ${transitionSpeed === 'snappy' ? 'speed-snappy' : ''} ''}`}>
+      <div id="viewer" class={`viewer ${debugLoadingMode ? 'loading' : ''} ${showEmptyState ? 'is-empty' : ''} ${hideForInitialCollectionLoad && !showEmptyState ? 'initial-collection-empty' : ''} ${expandedViewer ? 'is-expanded' : ''} ${transitionSpeed === 'snappy' ? 'speed-snappy' : ''}`}>
         <div class="loading-overlay">
         </div>
       </div>
@@ -1130,6 +1131,21 @@ function Viewer({ viewerReady, dropOverlay, startEmptyOnInitialCollectionRoute =
               onClick={handleOpenCustomMetadataEditor}
             >
               Adjust custom camera
+            </button>
+          </div>
+        )}
+        {loadError && loadError.id === currentAsset?.id && !isLoading && (
+          <div className="metadata-warning" role="alert">
+            <span>
+              <strong>Could not load {loadError.name}</strong>
+              {hasMesh && <><br /><small>Still showing the previous scene.</small></>}
+            </span>
+            <button
+              type="button"
+              className="metadata-action-btn"
+              onClick={() => void loadAssetByIndex(currentAssetIndex)}
+            >
+              Try again
             </button>
           </div>
         )}

@@ -6,7 +6,7 @@
  */
 
 import { getSource, touchSource } from './sourceManager.js';
-import { loadFileSettings, saveCachedStatus } from '../fileStorage.js';
+import { loadFileSettings } from '../fileStorage.js';
 import { loadCachedAssetFile, loadCollectionManifest, getRemovedAssetNames } from './assetCache.js';
 
 /**
@@ -37,7 +37,7 @@ export const adaptRemoteAsset = (remoteAsset) => {
 
 /**
  * Lazily load the File object for an adapted asset.
- * This is called when the asset is about to be displayed.
+ * Does not keep the file: assetBuffer.js decides how long files stay in memory.
  * 
  * @param {Object} asset - Internal asset descriptor
  * @returns {Promise<File>}
@@ -48,14 +48,12 @@ export const loadAssetFile = async (asset) => {
     return asset.file;
   }
 
-  // Cache-first by file name
+  // Offline copy first
   if (asset?.name) {
     try {
-      const cachedFile = await loadCachedAssetFile(asset.name);
+      const cachedFile = await loadCachedAssetFile(asset.sourceId, asset.name);
       if (cachedFile) {
-        asset.file = cachedFile;
         asset.isCached = true;
-        await saveCachedStatus(asset.name, true);
         return cachedFile;
       }
     } catch (err) {
@@ -82,7 +80,6 @@ export const loadAssetFile = async (asset) => {
 
   // Fetch file from source
   const file = await source.fetchAssetFile(asset._remoteAsset);
-  asset.file = file;
 
   // Update source access time
   await touchSource(asset.sourceId);

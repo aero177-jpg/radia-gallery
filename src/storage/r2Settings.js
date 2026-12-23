@@ -1,4 +1,5 @@
 import { getUnlockedSecret, getVaultSecretIds, isEncryptedCredentialPayload } from './credentialVault.js';
+import { notifySyncDataChanged } from '../sync/syncEvents.js';
 
 const STORAGE_KEY = 'r2-settings';
 const MANIFEST_CACHE_PREFIX = 'r2-manifest-cache:';
@@ -60,6 +61,7 @@ export const loadR2Settings = () => {
 export const saveR2Settings = (settings) => {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    notifySyncDataChanged('credentials');
     return true;
   } catch {
     return false;

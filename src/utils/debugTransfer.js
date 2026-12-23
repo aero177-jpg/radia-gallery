@@ -15,12 +15,6 @@ import {
   addRemovedAssetNames,
 } from '../storage/index.js';
 import {
-  loadSupabaseSettings,
-  saveSupabaseSettings,
-  clearSupabaseSettings,
-  clearSupabaseManifestCache,
-} from '../storage/supabaseSettings.js';
-import {
   loadR2Settings,
   saveR2Settings,
   clearR2Settings,
@@ -42,6 +36,7 @@ import {
   clearAllFileSettings,
   clearAllPreviewBlobs,
 } from '../fileStorage.js';
+import { resetDriveSyncState } from '../sync/driveSyncState.js';
 
 const EXPORT_SCHEMA_VERSION = 1;
 const EMBED_SCHEMA_VERSION = 1;
@@ -54,12 +49,19 @@ const QUALITY_PRESET_KEY = 'qualityPreset';
 const DEBUG_SPARK_STDDEV_KEY = 'debugSparkMaxStdDev';
 const DEBUG_FPS_LIMIT_KEY = 'debugFpsLimitEnabled';
 const DEBUG_PERFORMANCE_KEYS = [
+  'debugFrameGateEnabled',
+  'debugSplatBatchingEnabled',
+  'debugCpuDepthSortEnabled',
+  'debugRareGlErrorChecksEnabled',
+  'debugFastCameraSetupEnabled',
+  'debugSteppedFadesEnabled',
   'debugRuntimeLodEnabled',
   'debugSplatShLevel',
   'debugLodSplatCount',
   'debugLodRenderScale',
   'debugMinSortIntervalMs',
   'debugShowRenderStats',
+  'assetBufferSize',
 ];
 const UI_PREFERENCES_KEY = 'ui-preferences';
 
@@ -75,12 +77,6 @@ export const CLEAR_DATA_OPTIONS = [
     key: 'clearUrlCollections',
     title: 'URL collections',
     subtitle: 'Saved URL source entries',
-    scope: 'indexeddb',
-  },
-  {
-    key: 'clearSupabaseCollections',
-    title: 'Supabase collections',
-    subtitle: 'Saved Supabase source entries',
     scope: 'indexeddb',
   },
   {
@@ -105,12 +101,6 @@ export const CLEAR_DATA_OPTIONS = [
     key: 'clearCloudGpuSettings',
     title: 'Cloud GPU settings',
     subtitle: 'Stored API URL/key settings',
-    scope: 'localstorage',
-  },
-  {
-    key: 'clearSupabaseSettings',
-    title: 'Supabase settings',
-    subtitle: 'Saved Supabase settings and manifest cache',
     scope: 'localstorage',
   },
   {
@@ -481,8 +471,6 @@ const buildEmbedCollectionPayload = async (options = {}) => {
 
 const buildZipFileMap = async ({
   includeUrlCollections,
-  includeSupabaseCollections,
-  includeSupabaseSettings,
   includeR2Collections,
   includeR2Settings,
   includeCloudGpuSettings,
@@ -502,7 +490,6 @@ const buildZipFileMap = async ({
 
   const data = {
     sources: [],
-    supabaseSettings: null,
     r2Settings: null,
     cloudGpuSettings: null,
     fileSettings: [],
@@ -516,11 +503,10 @@ const buildZipFileMap = async ({
     if (!data.sources.length) {
       notes.push('Current collection source entry was not found in saved sources.');
     }
-  } else if (includeUrlCollections || includeSupabaseCollections || includeR2Collections) {
+  } else if (includeUrlCollections || includeR2Collections) {
     const allSources = await loadAllSources();
     data.sources = allSources.filter((config) => {
       if (config.type === 'public-url') return includeUrlCollections;
-      if (config.type === 'supabase-storage') return includeSupabaseCollections;
       if (config.type === 'r2-bucket') return includeR2Collections;
       return false;
     });
@@ -542,21 +528,13 @@ const buildZipFileMap = async ({
 
   if (isCurrentCollectionScope) {
     if (includeConnectionData) {
-      if (scopedSourceType === 'supabase-storage') {
-        data.supabaseSettings = loadSupabaseSettings();
-      }
       if (scopedSourceType === 'r2-bucket') {
         data.r2Settings = loadR2Settings();
-      }
-      if (scopedSourceType !== 'supabase-storage' && scopedSourceType !== 'r2-bucket') {
-        notes.push('Connection data export is only available for Supabase and R2 collections.');
+      } else {
+        notes.push('Connection data export is only available for R2 collections.');
       }
     }
   } else {
-    if (includeSupabaseSettings) {
-      data.supabaseSettings = loadSupabaseSettings();
-    }
-
     if (includeR2Settings) {
       data.r2Settings = loadR2Settings();
     }
@@ -622,8 +600,6 @@ const buildZipFileMap = async ({
     },
     selections: {
       includeUrlCollections,
-      includeSupabaseCollections,
-      includeSupabaseSettings,
       includeR2Collections,
       includeR2Settings,
       includeCloudGpuSettings,
@@ -760,7 +736,6 @@ const buildAvailabilityEntry = (count = 0) => ({
 const countSourcesByType = (sources = []) => {
   const counts = {
     publicUrl: 0,
-    supabase: 0,
     r2: 0,
     localFolder: 0,
     appStorage: 0,
@@ -768,7 +743,6 @@ const countSourcesByType = (sources = []) => {
 
   sources.forEach((config) => {
     if (config?.type === 'public-url') counts.publicUrl += 1;
-    if (config?.type === 'supabase-storage') counts.supabase += 1;
     if (config?.type === 'r2-bucket') counts.r2 += 1;
     if (config?.type === 'local-folder') counts.localFolder += 1;
     if (config?.type === 'app-storage') counts.appStorage += 1;
@@ -820,10 +794,8 @@ export const getLocalDataAvailability = async (options = {}) => {
   ]);
 
   const sourceCounts = countSourcesByType(allSources);
-  const supabaseSettings = loadSupabaseSettings();
   const r2Settings = loadR2Settings();
   const cloudGpuSettings = loadCloudGpuSettings();
-  const supabaseManifestCacheCount = countLocalStorageKeysByPrefix('supabase-manifest-cache:');
   const r2ManifestCacheCount = countLocalStorageKeysByPrefix('r2-manifest-cache:');
   const viewerPreferenceCount = countViewerPreferenceKeys();
   const scopedSourceCount = scopedSourceId
@@ -835,22 +807,18 @@ export const getLocalDataAvailability = async (options = {}) => {
   const scopedPreviewCount = scopeMode === 'current-collection' && scopeNameMatcher.hasNames
     ? previewRecords.filter((record) => scopeNameMatcher.has(record?.fileName)).length
     : 0;
-  const scopedConnectionCount = scopedSourceType === 'supabase-storage'
-    ? (supabaseSettings ? 1 : 0)
-    : scopedSourceType === 'r2-bucket'
-      ? (r2Settings ? 1 : 0)
-      : 0;
+  const scopedConnectionCount = scopedSourceType === 'r2-bucket'
+    ? (r2Settings ? 1 : 0)
+    : 0;
   const assetCacheTotal = (assetCacheStats?.assetBlobCount || 0) + (assetCacheStats?.manifestCount || 0);
 
   return {
     clearData: {
       clearUrlCollections: buildAvailabilityEntry(sourceCounts.publicUrl),
-      clearSupabaseCollections: buildAvailabilityEntry(sourceCounts.supabase),
       clearR2Collections: buildAvailabilityEntry(sourceCounts.r2),
       clearLocalFolderCollections: buildAvailabilityEntry(sourceCounts.localFolder),
       clearAppStorageCollections: buildAvailabilityEntry(sourceCounts.appStorage),
       clearCloudGpuSettings: buildAvailabilityEntry(cloudGpuSettings ? 1 : 0),
-      clearSupabaseSettings: buildAvailabilityEntry((supabaseSettings ? 1 : 0) + supabaseManifestCacheCount),
       clearR2Settings: buildAvailabilityEntry((r2Settings ? 1 : 0) + r2ManifestCacheCount),
       clearViewerPrefs: buildAvailabilityEntry(viewerPreferenceCount),
       clearFileSettings: buildAvailabilityEntry(allFileSettings.length),
@@ -860,8 +828,6 @@ export const getLocalDataAvailability = async (options = {}) => {
     exportAllData: {
       includeUrlCollections: buildAvailabilityEntry(sourceCounts.publicUrl),
       includeCloudGpuSettings: buildAvailabilityEntry(cloudGpuSettings ? 1 : 0),
-      includeSupabaseCollections: buildAvailabilityEntry(sourceCounts.supabase),
-      includeSupabaseSettings: buildAvailabilityEntry(supabaseSettings ? 1 : 0),
       includeR2Collections: buildAvailabilityEntry(sourceCounts.r2),
       includeR2Settings: buildAvailabilityEntry(r2Settings ? 1 : 0),
       includeFilePreviews: buildAvailabilityEntry(previewRecords.length),
@@ -887,12 +853,16 @@ export const clearSelectedLocalData = async (options = {}) => {
     warnings: [],
   };
 
-  if (options.clearUrlCollections) {
-    summary.sourcesCleared += await clearSourcesByType('public-url');
+  // Clearing this device must not clear the Drive copy, so stop syncing first.
+  if (
+    options.clearUrlCollections || options.clearR2Collections
+    || options.clearCloudGpuSettings || options.clearR2Settings
+  ) {
+    resetDriveSyncState();
   }
 
-  if (options.clearSupabaseCollections) {
-    summary.sourcesCleared += await clearSourcesByType('supabase-storage');
+  if (options.clearUrlCollections) {
+    summary.sourcesCleared += await clearSourcesByType('public-url');
   }
 
   if (options.clearR2Collections) {
@@ -910,13 +880,6 @@ export const clearSelectedLocalData = async (options = {}) => {
   if (options.clearCloudGpuSettings) {
     summary.localStorageEntriesCleared += clearLocalStorageKey('cloud-gpu-settings');
     clearCloudGpuSettings();
-  }
-
-  if (options.clearSupabaseSettings) {
-    summary.localStorageEntriesCleared += clearLocalStorageKey('supabase-settings');
-    summary.localStorageEntriesCleared += countLocalStorageKeysByPrefix('supabase-manifest-cache:');
-    clearSupabaseSettings();
-    clearSupabaseManifestCache();
   }
 
   if (options.clearR2Settings) {
@@ -1004,23 +967,13 @@ export const validateTransferBundle = (arrayBuffer) => {
 };
 
 /**
- * Import a transfer bundle from a raw ArrayBuffer.
- * The buffer must be a ZIP containing manifest.json + optional preview blobs.
+ * Import a parsed manifest object. Previews are only available from a ZIP.
+ * `includeCredentials: false` keeps this device's R2 and Cloud GPU settings.
  */
-export const importTransferBundleFromBuffer = async (arrayBuffer) => {
-  const zipEntries = unzipSync(new Uint8Array(arrayBuffer));
-  const manifestEntry = zipEntries['manifest.json'];
-  if (!manifestEntry) {
-    throw new Error('Missing manifest.json in transfer bundle');
-  }
-
-  const manifest = JSON.parse(strFromU8(manifestEntry));
-
-  if (!isSupportedTransferApp(manifest?.app)) {
-    throw new Error('Not a valid Radia transfer bundle');
-  }
-  if (manifest?.schemaVersion !== EXPORT_SCHEMA_VERSION) {
-    throw new Error(`Unsupported schema version: ${manifest?.schemaVersion}`);
+export const importTransferManifest = async (manifest, { includeCredentials = true, zipEntries = null } = {}) => {
+  const check = validateTransferManifest(manifest);
+  if (!check.valid) {
+    throw new Error(check.error);
   }
 
   const data = manifest?.data || {};
@@ -1030,28 +983,23 @@ export const importTransferBundleFromBuffer = async (arrayBuffer) => {
     importedSources: [],
     fileSettingsImported: 0,
     previewsImported: 0,
-    supabaseSettingsImported: Boolean(data.supabaseSettings),
-    r2SettingsImported: Boolean(data.r2Settings),
-    cloudGpuSettingsImported: Boolean(data.cloudGpuSettings),
+    r2SettingsImported: Boolean(includeCredentials && data.r2Settings),
+    cloudGpuSettingsImported: Boolean(includeCredentials && data.cloudGpuSettings),
     warnings: [],
   };
 
-  if (data.supabaseSettings) {
-    saveSupabaseSettings(data.supabaseSettings);
-  }
-
-  if (data.r2Settings) {
+  if (includeCredentials && data.r2Settings) {
     saveR2Settings(data.r2Settings);
   }
 
-  if (data.cloudGpuSettings) {
+  if (includeCredentials && data.cloudGpuSettings) {
     saveCloudGpuSettings(data.cloudGpuSettings);
   }
 
   if (Array.isArray(data.sources)) {
     for (const config of data.sources) {
       if (!config?.type) continue;
-      if (config.type !== 'public-url' && config.type !== 'supabase-storage' && config.type !== 'r2-bucket') {
+      if (config.type !== 'public-url' && config.type !== 'r2-bucket') {
         summary.warnings.push(`Skipped unsupported source type: ${config.type}`);
         continue;
       }
@@ -1083,7 +1031,9 @@ export const importTransferBundleFromBuffer = async (arrayBuffer) => {
     }
   }
 
-  if (Array.isArray(data.previews)) {
+  if (!zipEntries) {
+    if (data.previews?.length) summary.warnings.push('Preview blobs are not included in JSON-only imports.');
+  } else if (Array.isArray(data.previews)) {
     for (const preview of data.previews) {
       if (!preview?.fileName || !preview?.blobPath) continue;
       const entry = zipEntries[preview.blobPath];
@@ -1106,80 +1056,16 @@ export const importTransferBundleFromBuffer = async (arrayBuffer) => {
 };
 
 /**
- * Import from a parsed manifest object (JSON-only, no preview blobs).
- * Skips preview import entirely since there are no binary entries.
+ * Import a transfer bundle from a raw ArrayBuffer.
+ * The buffer must be a ZIP containing manifest.json + optional preview blobs.
  */
-export const importTransferManifest = async (manifest) => {
-  const check = validateTransferManifest(manifest);
-  if (!check.valid) {
-    throw new Error(check.error);
+export const importTransferBundleFromBuffer = async (arrayBuffer, options = {}) => {
+  const zipEntries = unzipSync(new Uint8Array(arrayBuffer));
+  const manifestEntry = zipEntries['manifest.json'];
+  if (!manifestEntry) {
+    throw new Error('Missing manifest.json in transfer bundle');
   }
-
-  const data = manifest?.data || {};
-
-  const summary = {
-    sourcesImported: 0,
-    importedSources: [],
-    fileSettingsImported: 0,
-    previewsImported: 0,
-    supabaseSettingsImported: Boolean(data.supabaseSettings),
-    r2SettingsImported: Boolean(data.r2Settings),
-    cloudGpuSettingsImported: Boolean(data.cloudGpuSettings),
-    warnings: [],
-  };
-
-  if (data.supabaseSettings) {
-    saveSupabaseSettings(data.supabaseSettings);
-  }
-
-  if (data.r2Settings) {
-    saveR2Settings(data.r2Settings);
-  }
-
-  if (data.cloudGpuSettings) {
-    saveCloudGpuSettings(data.cloudGpuSettings);
-  }
-
-  if (Array.isArray(data.sources)) {
-    for (const config of data.sources) {
-      if (!config?.type) continue;
-      if (config.type !== 'public-url' && config.type !== 'supabase-storage' && config.type !== 'r2-bucket') {
-        summary.warnings.push(`Skipped unsupported source type: ${config.type}`);
-        continue;
-      }
-      await saveSource(config);
-      const source = restoreSource(config);
-      if (source) {
-        registerSource(source);
-        summary.importedSources.push(source);
-      }
-      summary.sourcesImported += 1;
-    }
-  }
-
-  if (Array.isArray(data.removedAssets)) {
-    for (const entry of data.removedAssets) {
-      const sourceId = entry?.sourceId;
-      const assetNames = normalizeNameList(entry?.assetNames || []);
-      if (!sourceId || assetNames.length === 0) continue;
-      await addRemovedAssetNames(sourceId, assetNames);
-    }
-  }
-
-  if (Array.isArray(data.fileSettings)) {
-    for (const record of data.fileSettings) {
-      if (!record?.fileName) continue;
-      await deleteFileSettings(record.fileName);
-      await saveFileSettings(record.fileName, record);
-      summary.fileSettingsImported += 1;
-    }
-  }
-
-  if (Array.isArray(data.previews) && data.previews.length > 0) {
-    summary.warnings.push('Preview blobs are not included in JSON-only imports.');
-  }
-
-  return { manifest, summary };
+  return importTransferManifest(JSON.parse(strFromU8(manifestEntry)), { ...options, zipEntries });
 };
 
 export const importTransferBundle = async (file) => {

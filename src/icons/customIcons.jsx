@@ -168,23 +168,6 @@ export const CollectionIcon = ({ size = 16, className, ...props }) => (
   </svg>
 );
 
-export const SupabaseIcon = ({ size = 16, className, ...props }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="currentColor"
-    aria-hidden="true"
-    role="img"
-    xmlns="http://www.w3.org/2000/svg"
-    class={className}
-    {...props}
-  >
-    <title>Supabase</title>
-    <path d="M11.9 1.036c-0.015 -0.986 -1.26 -1.41 -1.874 -0.637L0.764 12.05C-0.33 13.427 0.65 15.455 2.409 15.455h9.579l0.113 7.51c0.014 0.985 1.259 1.408 1.873 0.636l9.262 -11.653c1.093 -1.375 0.113 -3.403 -1.645 -3.403h-9.642z" />
-  </svg>
-);
-
 export const CloudFlareIcon = ({ size = 16, className, ...props }) => (
   <svg
     width={size}
@@ -334,25 +317,6 @@ export const MaximizeIcon = ({ size = 16, className, ...props }) => (
     {...props}
   >
 <path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
-);
-
-export const slideShowToggleIcon = ({ size = 16, className, ...props }) => (
-     <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-    class={className}
-    {...props}>
-      <path d="M15.033 9.44a.647.647 0 0 1 0 1.12l-4.065 2.352a.645.645 0 0 1-.968-.56V7.648a.645.645 0 0 1 .967-.56z"/>
-      <path d="M7 21h10"/>
-      <rect width="20" height="14" x="2" y="3" rx="2"/>
-      </svg>
 );
 
 export const GeneratePreviewsIcon = ({ size = 16, className, ...props }) => (

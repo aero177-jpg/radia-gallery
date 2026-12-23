@@ -425,7 +425,7 @@ function CloudGpuForm({ onBack }) {
 
       <div class="faq-section" style={{ marginTop: '24px' }}>
         <FaqItem question="What does this do?">
-          <p>It enables "Image to 3DGS" uploads. Raw images are sent to your cloud endpoint, converted to splats, and saved directly to your Supabase or R2 storage.</p>
+          <p>It enables "Image to 3DGS" uploads. Raw images are sent to your cloud endpoint, converted to splats, and saved directly to your R2 storage.</p>
         </FaqItem>
 
         <FaqItem question="Where do I find my API Key?">

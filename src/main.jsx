@@ -14,6 +14,8 @@ import {
 
 // Initialize storage sources from IndexedDB on startup
 import { initializeSources } from './storage/index.js';
+import { initDriveSync } from './sync/driveSync.js';
+import { setupNativeGoogleAuth } from './sync/nativeGoogleAuth.js';
 
 const setupNativeSystemUi = async () => {
   await configureNativeStatusBarOverlay();
@@ -44,6 +46,9 @@ const startApp = async () => {
   } catch (err) {
     console.warn('[Storage] Failed to restore sources:', err);
   }
+
+  setupNativeGoogleAuth();
+  initDriveSync();
 
   // Render the Preact app after sources are loaded
   render(<App />, document.getElementById('app'));

@@ -4,6 +4,7 @@
  */
 
 import { getUnlockedSecret, getVaultSecretIds, isEncryptedCredentialPayload } from './credentialVault.js';
+import { notifySyncDataChanged } from '../sync/syncEvents.js';
 
 const STORAGE_KEY = 'cloud-gpu-settings';
 const ALLOWED_BATCH_SIZES = [3, 5, 10, 15, 20];
@@ -45,6 +46,7 @@ export const loadCloudGpuSettings = () => {
 export const saveCloudGpuSettings = (settings) => {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    notifySyncDataChanged('credentials');
     return true;
   } catch {
     return false;

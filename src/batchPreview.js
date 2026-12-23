@@ -4,7 +4,8 @@
 import { useStore } from './store.js';
 import { clearBackground } from './backgroundManager.js';
 import { savePreviewBlob } from './fileStorage.js';
-import { ensureSplatEntry, getSplatCache } from './splatManager.js';
+import { ensureSplatEntry, getSplatCache, retainOnlySplats } from './splatManager.js';
+import { getAssetCacheKey, updateAssetBuffer } from './assetBuffer.js';
 import { isImmersiveModeActive, pauseImmersiveMode, resumeImmersiveMode } from './immersiveMode.js';
 import {
   getAssetList,
@@ -19,21 +20,10 @@ import {
   clearMetadataCamera,
 } from './cameraUtils.js';
 import { updateViewerAspectRatio, resize, isNavigationLockedRef, setNavigationLocked } from './fileLoader.js';
+import { formatBytes } from './previewManager.js';
 import { setCurrentMesh, setOriginalImageAspect, requestRender, spark, scene, camera } from './viewer.js';
 
 const getStoreState = () => useStore.getState();
-
-const formatBytes = (bytes) => {
-  if (!bytes && bytes !== 0) return '-';
-  const units = ['B', 'KB', 'MB', 'GB'];
-  let i = 0;
-  let value = bytes;
-  while (value >= 1024 && i < units.length - 1) {
-    value /= 1024;
-    i += 1;
-  }
-  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[i]}`;
-};
 
 let batchPreviewAborted = false;
 
@@ -57,12 +47,15 @@ const loadSplatFileFast = async (asset) => {
     const entry = await ensureSplatEntry(asset);
     if (!entry) throw new Error('Unable to activate splat entry');
 
-    const cache = getSplatCache();
-    cache.forEach((cached, id) => {
-      cached.mesh.visible = id === asset.id;
+    const cacheKey = getAssetCacheKey(asset);
+    getSplatCache().forEach((cached, id) => {
+      cached.mesh.visible = id === cacheKey;
     });
 
     setCurrentMesh(entry.mesh);
+    // Keep one splat decoded and a few files ahead, however long the collection is.
+    retainOnlySplats(new Set([cacheKey]));
+    void updateAssetBuffer(asset);
     viewerEl.classList.add('has-mesh');
     if (spark?.update && camera) {
       void spark.update({ scene, camera });

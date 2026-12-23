@@ -27,7 +27,7 @@ import PwaInstallPrompt from './PwaInstallPrompt';
 import SlideshowOptionsModal from './SlideshowOptionsModal';
 import AddDemoCollectionsModal from './AddDemoCollectionsModal';
 import { useCollectionRouting } from './useCollectionRouting.js';
-import { getImportUrlFromLocation, clearImportUrlFromLocation, importBundleFromUrl } from '../utils/importFromUrl.js';
+import { getImportUrlFromLocation, clearImportUrlFromLocation, fetchBundleFromUrl } from '../utils/importFromUrl.js';
 import ImportFromUrlModal from './ImportFromUrlModal';
 import { resetLandingView } from '../utils/resetLandingView.js';
 import BottomControls from './BottomControls';
@@ -134,7 +134,8 @@ function App() {
 
   // Remote import via ?import= query param
   const [pendingImportUrl, setPendingImportUrl] = useState(null);
-  const [importFromUrlError, setImportFromUrlError] = useState(null);
+  // { url, bundle } once fetched, or { url, error }
+  const [importRequest, setImportRequest] = useState(null);
 
   // Outside click handler to close side panel
   // Disabled when focus-setting mode or custom view editor is active to prevent accidental closure
@@ -460,52 +461,50 @@ function App() {
     const url = getImportUrlFromLocation();
     if (url) {
       setPendingImportUrl(url);
-      setImportFromUrlError(null);
     }
   }, [viewerReady]);
 
+  // Only fetch it here. Anyone can make such a link, so nothing is saved until the user agrees.
   useEffect(() => {
     if (!viewerReady || !pendingImportUrl) return;
 
     let cancelled = false;
-
-    const runImport = async () => {
-      try {
-        const result = await importBundleFromUrl(pendingImportUrl);
+    fetchBundleFromUrl(pendingImportUrl)
+      .then((bundle) => {
+        if (!cancelled) setImportRequest({ url: pendingImportUrl, bundle });
+      })
+      .catch((err) => {
         if (cancelled) return;
-
-        const summary = result.summary;
-        addLog?.(`[Import] Remote bundle imported: ${summary.sourcesImported} sources, ${summary.fileSettingsImported} file settings, ${summary.previewsImported} previews`);
-
-        clearImportUrlFromLocation();
-        setPendingImportUrl(null);
-        setImportFromUrlError(null);
-
-        if (summary.importedSources?.length === 1) {
-          try {
-            await loadFromStorageSource(summary.importedSources[0]);
-          } catch (err) {
-            addLog?.(`[Import] Auto-load after import failed: ${err?.message || err}`);
-          }
-        }
-      } catch (err) {
-        if (cancelled) return;
-
-        const message = err?.message || 'Import failed';
-        setImportFromUrlError({
-          url: pendingImportUrl,
-          error: message,
-        });
-        addLog?.(`[Import] Remote import failed: ${message}`);
-      }
-    };
-
-    void runImport();
+        const error = err?.message || 'Import failed';
+        setImportRequest({ url: pendingImportUrl, error });
+        addLog?.(`[Import] Remote import failed: ${error}`);
+      });
 
     return () => {
       cancelled = true;
     };
   }, [addLog, pendingImportUrl, viewerReady]);
+
+  const closeImportRequest = useCallback(() => {
+    setPendingImportUrl(null);
+    setImportRequest(null);
+    clearImportUrlFromLocation();
+  }, []);
+
+  const handleConfirmImport = useCallback(async ({ includeCredentials }) => {
+    let summary;
+    try {
+      ({ summary } = await importRequest.bundle.run({ includeCredentials }));
+    } catch (err) {
+      setImportRequest({ url: importRequest.url, error: err?.message || 'Import failed' });
+      return;
+    }
+    addLog?.(`[Import] Remote bundle imported: ${summary.sourcesImported} sources, ${summary.fileSettingsImported} file settings, ${summary.previewsImported} previews`);
+    closeImportRequest();
+    if (summary.importedSources.length === 1) {
+      await loadFromStorageSource(summary.importedSources[0]);
+    }
+  }, [addLog, closeImportRequest, importRequest]);
 
   // Keep landingVisible in sync: show when no assets, hide when assets present
   useEffect(() => {
@@ -611,14 +610,9 @@ function App() {
       <PwaReloadPrompt />
       <PwaInstallPrompt />
       <ImportFromUrlModal
-        isOpen={Boolean(importFromUrlError)}
-        importUrl={importFromUrlError?.url || ''}
-        error={importFromUrlError?.error || ''}
-        onClose={() => {
-          setPendingImportUrl(null);
-          setImportFromUrlError(null);
-          clearImportUrlFromLocation();
-        }}
+        request={importRequest}
+        onConfirm={handleConfirmImport}
+        onClose={closeImportRequest}
       />
       {dropModal}
       {uploadModal}
